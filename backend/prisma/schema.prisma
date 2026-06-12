@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// USUARIOS Y AUTENTICACIÓN
+// -----------------------------------------------------------------------------
+
+model User {
+  id               String            @id @default(uuid())
+  email            String            @unique
+  passwordHash     String
+  name             String
+  age              Int?
+  heightCm         Float?
+  targetWeightKg   Float?
+  goalType         GoalType          @default(MAINTENANCE)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Relaciones
+  workoutSessions  WorkoutSession[]
+  nutritionPlans   NutritionPlan[]
+  dailyLogs        DailyLog[]
+  trackingEntries  TrackingEntry[]
+}
+
+enum GoalType {
+  DEFICIT
+  SURPLUS
+  MAINTENANCE
+}
+
+// -----------------------------------------------------------------------------
+// MÓDULO 1: ACTIVIDADES
+// -----------------------------------------------------------------------------
+
+model WorkoutPlan {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  level       Level    @default(BEGINNER)
+  goalType    GoalType @default(MAINTENANCE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  exercises   Exercise[]
+  sessions    WorkoutSession[]
+}
+
+enum Level {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Exercise {
+  id           String      @id @default(uuid())
+  workoutPlanId String
+  name         String
+  muscleGroup  String
+  category     WorkoutCategory
+  sets         Int
+  reps         String      // Ej: "10-12"
+  restSeconds  Int
+  instructions String?
+  videoUrl     String?     // Preparado para futuro
+
+  workoutPlan  WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+}
+
+enum WorkoutCategory {
+  PUSH      // Empujes
+  PULL      // Tracciones
+  LEGS      // Pierna
+  SHOULDERS // Hombro
+  ARMS      // Brazo
+}
+
+model WorkoutSession {
+  id         String   @id @default(uuid())
+  userId     String
+  planId     String
+  date       DateTime @default(now())
+  durationMin Int
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan       WorkoutPlan @relation(fields: [planId], references: [id])
+}
+
+// -----------------------------------------------------------------------------
+// MÓDULO 2: NUTRICIÓN
+// -----------------------------------------------------------------------------
+
+model NutritionPlan {
+  id          String   @id @default(uuid())
+  userId      String
+  calorieGoal Int
+  goalType    GoalType
+  createdAt   DateTime @default(now())
+
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meals       Meal[]
+}
+
+model Meal {
+  id              String        @id @default(uuid())
+  nutritionPlanId String
+  type            MealType
+  recipeId        String
+  calories        Float
+  protein         Float
+  carbs           Float
+  fats            Float
+
+  plan            NutritionPlan @relation(fields: [nutritionPlanId], references: [id], onDelete: Cascade)
+  recipe          Recipe        @relation(fields: [recipeId], references: [id])
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+model Recipe {
+  id           String   @id @default(uuid())
+  name         String
+  goalType     GoalType @default(MAINTENANCE)
+  ingredients  String[] // Array de ingredientes
+  instructions String
+  prepTimeMin  Int
+  calories     Float
+  protein      Float
+  carbs        Float
+  fats         Float
+
+  meals        Meal[]
+}
+
+model DailyLog {
+  id            String   @id @default(uuid())
+  userId        String
+  date          DateTime @default(now()) @db.Date
+  mealsCompleted String[] // IDs de Meals completadas (simplificado)
+  totalCalories Float    @default(0)
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+// -----------------------------------------------------------------------------
+// MÓDULO 3: SEGUIMIENTO
+// -----------------------------------------------------------------------------
+
+model TrackingEntry {
+  id           String   @id @default(uuid())
+  userId       String
+  date         DateTime @default(now())
+  weightKg     Float
+  photoUrls    String[] // Array de URLs (S3)
+  measurements Json?    // { waist: 80, hips: 90, chest: 100, arms: 35, legs: 60 }
+  note         String?
+  aiAnalysis   Json?    // { feedback, progressScore, recommendations }
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
