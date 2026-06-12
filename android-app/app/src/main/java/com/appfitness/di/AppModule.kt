@@ -4,14 +4,20 @@ import android.content.Context
 import androidx.room.Room
 import com.appfitness.data.local.AppDatabase
 import com.appfitness.data.local.NutritionDao
+import com.appfitness.data.local.TokenManager
 import com.appfitness.data.local.TrackingDao
 import com.appfitness.data.local.WorkoutDao
+import com.appfitness.data.remote.AuthApi
+import com.appfitness.data.remote.AuthInterceptor
 import com.appfitness.data.remote.NutritionApi
+import com.appfitness.data.remote.TokenAuthenticator
 import com.appfitness.data.remote.TrackingApi
 import com.appfitness.data.remote.WorkoutApi
+import com.appfitness.data.repository.AuthRepositoryImpl
 import com.appfitness.data.repository.NutritionRepositoryImpl
 import com.appfitness.data.repository.TrackingRepositoryImpl
 import com.appfitness.data.repository.WorkoutRepositoryImpl
+import com.appfitness.domain.repository.AuthRepository
 import com.appfitness.domain.repository.NutritionRepository
 import com.appfitness.domain.repository.TrackingRepository
 import com.appfitness.domain.repository.WorkoutRepository
@@ -33,6 +39,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
@@ -43,9 +50,16 @@ object AppModule {
      * 10.0.2.2 es el alias del localhost de la máquina anfitriona
      * cuando se ejecuta en el emulador de Android Studio.
      * Para dispositivo físico, usar la IP local del backend.
-     * TODO Sprint 1: mover a BuildConfig por buildType.
+     * TODO: mover a BuildConfig por buildType.
      */
     private const val BASE_URL = "http://10.0.2.2:3000/"
+
+    // ─────────────── Almacenamiento seguro ───────────────
+
+    @Provides
+    @Singleton
+    fun provideTokenManager(@ApplicationContext context: Context): TokenManager =
+        TokenManager(context)
 
     // ─────────────── Base de datos local (Room) ───────────────
 
@@ -69,16 +83,48 @@ object AppModule {
 
     // ─────────────── Red (OkHttp + Retrofit) ───────────────
 
+    /**
+     * Retrofit "desnudo" SOLO para AuthApi: sin AuthInterceptor ni Authenticator.
+     * Evita la dependencia circular TokenAuthenticator → AuthApi → OkHttp → TokenAuthenticator.
+     */
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    @Named("authRetrofit")
+    fun provideAuthRetrofit(): Retrofit {
+        val logging = HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.BASIC
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(logging)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideAuthApi(@Named("authRetrofit") retrofit: Retrofit): AuthApi =
+        retrofit.create(AuthApi::class.java)
+
+    /**
+     * Cliente principal: añade el Bearer token a cada petición (AuthInterceptor)
+     * y refresca automáticamente en 401 (TokenAuthenticator).
+     */
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(tokenManager: TokenManager, authApi: AuthApi): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BODY
         }
         return OkHttpClient.Builder()
+            .addInterceptor(AuthInterceptor(tokenManager))
+            .authenticator(TokenAuthenticator(tokenManager, authApi))
             .addInterceptor(logging)
-            // TODO Sprint 1: addInterceptor(AuthInterceptor) para el header
-            //  Authorization: Bearer <jwt> leído de EncryptedSharedPreferences.
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
@@ -106,6 +152,11 @@ object AppModule {
     fun provideTrackingApi(retrofit: Retrofit): TrackingApi = retrofit.create(TrackingApi::class.java)
 
     // ─────────────── Repositorios ───────────────
+
+    @Provides
+    @Singleton
+    fun provideAuthRepository(api: AuthApi, tokenManager: TokenManager): AuthRepository =
+        AuthRepositoryImpl(api, tokenManager)
 
     @Provides
     @Singleton

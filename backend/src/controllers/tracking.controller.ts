@@ -1,17 +1,21 @@
-import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { Response, NextFunction } from 'express';
+import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { uploadToS3 } from '../integrations/s3.service';
 import { analyzeProgressWithClaude } from '../integrations/anthropic.service';
-
-const prisma = new PrismaClient();
 
 export const addTrackingEntry = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'No autorizado' });
 
-    const { weightKg, measurements, note } = req.body;
+    // Body ya validado y coercido por Zod (weightKg es number; measurements es JSON parseable)
+    const { weightKg, measurements, note } = req.body as {
+      weightKg: number;
+      measurements?: string;
+      note?: string;
+    };
+    const parsedMeasurements = measurements ? JSON.parse(measurements) : null;
     let photoUrls: string[] = [];
 
     // Subir fotos a S3
@@ -24,7 +28,7 @@ export const addTrackingEntry = async (req: AuthRequest, res: Response, next: Ne
 
     // Obtener usuario para conocer objetivo
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    
+
     // Obtener entrada anterior para comparar
     const previousEntry = await prisma.trackingEntry.findFirst({
       where: { userId },
@@ -35,9 +39,9 @@ export const addTrackingEntry = async (req: AuthRequest, res: Response, next: Ne
 
     // Llamar a IA para análisis
     const aiAnalysis = await analyzeProgressWithClaude(
-      parseFloat(weightKg),
+      weightKg,
       prevWeight,
-      measurements ? JSON.parse(measurements) : null,
+      parsedMeasurements,
       photoUrls[0] || '',
       user?.goalType || 'MAINTENANCE'
     );
@@ -45,9 +49,9 @@ export const addTrackingEntry = async (req: AuthRequest, res: Response, next: Ne
     const newEntry = await prisma.trackingEntry.create({
       data: {
         userId,
-        weightKg: parseFloat(weightKg),
+        weightKg,
         photoUrls,
-        measurements: measurements ? JSON.parse(measurements) : null,
+        measurements: parsedMeasurements,
         note,
         aiAnalysis: aiAnalysis as any
       }

@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
-const prisma = new PrismaClient();
-
 // Obtener todos los planes — soporta filtrado por ?goal=SURPLUS&level=INTERMEDIATE
+// (query ya validada por Zod en la ruta)
 export const getWorkoutPlans = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { goal, level } = req.query;

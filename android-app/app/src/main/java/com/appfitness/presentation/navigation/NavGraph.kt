@@ -22,13 +22,20 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.appfitness.presentation.screens.activities.ActivitiesScreen
 import com.appfitness.presentation.screens.activities.WorkoutDetailScreen
+import com.appfitness.presentation.screens.auth.LoginScreen
+import com.appfitness.presentation.screens.auth.RegisterScreen
 import com.appfitness.presentation.screens.dashboard.DashboardScreen
 import com.appfitness.presentation.screens.nutrition.NutritionScreen
 import com.appfitness.presentation.screens.tracking.TrackingScreen
 
+/**
+ * @param isLoggedIn determina la pantalla inicial: si hay sesión guardada
+ * (token en EncryptedSharedPreferences) se arranca en Dashboard; si no, en Login.
+ */
 @Composable
-fun AppNavigation() {
+fun AppNavigation(isLoggedIn: Boolean) {
     val navController = rememberNavController()
+    val startDestination = if (isLoggedIn) Screen.Dashboard.route else Screen.Login.route
 
     Scaffold(
         bottomBar = {
@@ -87,9 +94,31 @@ fun AppNavigation() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Screen.Dashboard.route,
+            startDestination = startDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
+            composable(Screen.Login.route) {
+                LoginScreen(
+                    onLoginSuccess = {
+                        navController.navigate(Screen.Dashboard.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                    },
+                    onNavigateToRegister = { navController.navigate(Screen.Register.route) }
+                )
+            }
+
+            composable(Screen.Register.route) {
+                RegisterScreen(
+                    onRegisterSuccess = {
+                        navController.navigate(Screen.Dashboard.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                    },
+                    onNavigateToLogin = { navController.popBackStack() }
+                )
+            }
+
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
                     onNavigateToActivities = { navController.navigate(Screen.Activities.route) },
@@ -97,13 +126,13 @@ fun AppNavigation() {
                     onNavigateToTracking = { navController.navigate(Screen.Tracking.route) }
                 )
             }
-            
+
             composable(Screen.Activities.route) {
                 ActivitiesScreen(onNavigateToDetail = { planId ->
                     navController.navigate(Screen.WorkoutDetail.createRoute(planId))
                 })
             }
-            
+
             composable(
                 route = Screen.WorkoutDetail.route,
                 arguments = listOf(navArgument("planId") { type = NavType.StringType })
@@ -114,11 +143,11 @@ fun AppNavigation() {
                     onBackClick = { navController.popBackStack() }
                 )
             }
-            
+
             composable(Screen.Nutrition.route) {
                 NutritionScreen()
             }
-            
+
             composable(Screen.Tracking.route) {
                 TrackingScreen()
             }

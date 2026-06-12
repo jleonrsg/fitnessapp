@@ -1,6 +1,6 @@
 # AppFitness Agent
 
-> **Última actualización:** 2026-06-12 — ✅ SPRINT 0 COMPLETADO. Auditoría, decisión de stack, estrategia de datos y roadmap.
+> **Última actualización:** 2026-06-12 — ✅ SPRINTS 0 y 1 COMPLETADOS. Auth end-to-end, validación Zod, rate limiting y refresh tokens.
 
 ## Rol y Propósito
 
@@ -82,9 +82,10 @@ Se evaluó migrar a Flutter y **se descartó**. Razones:
 
 ## API Endpoints (estado real del código)
 
-### Auth — `/api/auth`
-- `POST /register` — Registro
-- `POST /login` — Login, devuelve JWT
+### Auth — `/api/auth` *(rate limit 10 req/15min)*
+- `POST /register` — Registro → `{ token (1h), refreshToken (30d), user }`
+- `POST /login` — Login → `{ token, refreshToken, user }`
+- `POST /refresh` — Renovar tokens con el refreshToken
 - `GET /me` — Usuario actual *(auth)*
 
 ### Workouts — `/api/workouts` *(auth)*
@@ -149,7 +150,8 @@ model CheckIn {
 
 ### General
 - Toda ruta protegida usa `authenticate` (JWT).
-- **Validar TODOS los inputs con Zod** (`src/schemas/`) antes de tocar la BD.
+- **Validar TODOS los inputs con Zod** (`src/schemas/`) vía `validate({ body/query/params })` en la definición de la ruta — los controllers asumen datos ya validados/coercidos.
+- Tokens: access 1h + refresh 30d. El cliente Android refresca automáticamente en 401 (TokenAuthenticator).
 - `try / catch / next(error)` → handler global.
 - Nunca exponer `passwordHash`.
 - `PrismaClient` solo desde `src/lib/prisma.ts`.
@@ -184,10 +186,10 @@ model CheckIn {
 5. [x] `.env.example` + `.gitignore` raíz + `src/config/env.ts` (falla al arrancar si faltan vars; eliminado fallback `'secret'` en middleware y auth.controller). Creado `src/lib/prisma.ts` (singleton; auth.controller migrado — ⚠️ pendiente migrar workout/nutrition/tracking controllers en Sprint 1).
    ⚠️ ACCIÓN MANUAL: `git rm --cached backend/.env` y ROTAR la API key de Anthropic y secretos JWT expuestos.
 
-**Sprint 1 — Auth end-to-end**
-6. [ ] Pantallas Login/Registro + `TokenManager` (EncryptedSharedPreferences) + `AuthInterceptor`.
-7. [ ] Validación Zod en todos los controllers + rate limiting + límites multer.
-8. [ ] Refresh tokens.
+**Sprint 1 — Auth end-to-end — ✅ COMPLETADO (2026-06-12)**
+6. [x] `LoginScreen`/`RegisterScreen` + `AuthViewModel` + `AuthRepository`. `TokenManager` (EncryptedSharedPreferences AES-256). `AuthInterceptor` (Bearer en todo excepto login/register/refresh) + `TokenAuthenticator` (refresh automático en 401, con Retrofit separado `@Named("authRetrofit")` para evitar dependencia circular). Navegación: arranque en Dashboard si hay sesión, Login si no. Dependencia añadida: `androidx.security:security-crypto:1.1.0-alpha06`.
+7. [x] `validate.middleware.ts` + schemas en `src/schemas/` (auth, workout, nutrition, tracking) aplicados a TODAS las rutas. Rate limit global 300/15min + auth 10/15min. Multer: 5MB/foto, máx 3, MIME jpeg/png/webp. Controllers workout/nutrition/tracking migrados a `src/lib/prisma.ts`.
+8. [x] Refresh tokens stateless: access 1h (JWT_SECRET) + refresh 30d (JWT_REFRESH_SECRET, claim `type:'refresh'`). Nuevo endpoint `POST /api/auth/refresh`. Login/register devuelven `{ token, refreshToken, user }`.
 
 **Sprint 2 — Banco de datos real**
 9. [ ] ETL de ejercicios (wger + free-exercise-db) → `scripts/import-exercises.ts`.

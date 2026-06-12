@@ -1,8 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient, GoalType } from '@prisma/client';
+import { GoalType } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
-
-const prisma = new PrismaClient();
 
 // Obtener plan nutricional actual del usuario
 export const getMyNutritionPlan = async (req: AuthRequest, res: Response, next: NextFunction) => {

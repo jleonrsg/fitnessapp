@@ -81,6 +81,9 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
+    // Almacenamiento seguro del JWT (Sprint 1)
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
     // Coil (Image Loading)
     implementation("io.coil-kt:coil-compose:2.5.0")
 

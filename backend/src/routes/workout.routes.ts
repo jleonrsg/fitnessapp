@@ -1,22 +1,23 @@
 import { Router } from 'express';
 import { getWorkoutPlans, getWorkoutPlanById, logWorkoutSession, getUserSessions } from '../controllers/workout.controller';
 import { authenticate } from '../middleware/auth.middleware';
+import { validate } from '../middleware/validate.middleware';
+import { plansQuerySchema, logSessionSchema, planIdParamSchema } from '../schemas/workout.schema';
 
 const router = Router();
 
 router.use(authenticate);
 
 // ⚠️ IMPORTANTE: las rutas estáticas (/sessions) deben registrarse ANTES
-// que las paramétricas (/:id). Si no, Express matchea GET /sessions
-// contra /:id con id="sessions" y devuelve 404 (bug corregido en Sprint 0).
+// que las paramétricas (/:id).
 router.route('/sessions')
-  .post(logWorkoutSession)
+  .post(validate({ body: logSessionSchema }), logWorkoutSession)
   .get(getUserSessions);
 
 router.route('/')
-  .get(getWorkoutPlans);
+  .get(validate({ query: plansQuerySchema }), getWorkoutPlans);
 
 router.route('/:id')
-  .get(getWorkoutPlanById);
+  .get(validate({ params: planIdParamSchema }), getWorkoutPlanById);
 
 export default router;
