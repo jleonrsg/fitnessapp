@@ -9,7 +9,9 @@
     "build": "tsc",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:seed": "ts-node prisma/seed.ts"
+    "prisma:seed": "ts-node prisma/seed.ts",
+    "prisma:seed:extra": "ts-node prisma/seed-extra-recipes.ts",
+    "import:exercises": "ts-node scripts/import-exercises.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

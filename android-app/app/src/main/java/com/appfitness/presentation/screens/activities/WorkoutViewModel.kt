@@ -2,6 +2,7 @@ package com.appfitness.presentation.screens.activities
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.appfitness.domain.model.SetLogInput
 import com.appfitness.domain.model.WorkoutPlan
 import com.appfitness.domain.usecase.GetWorkoutPlansUseCase
 import com.appfitness.domain.usecase.LogWorkoutSessionUseCase
@@ -25,6 +26,9 @@ class WorkoutViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _sessionSaved = MutableStateFlow(false)
+    val sessionSaved: StateFlow<Boolean> = _sessionSaved.asStateFlow()
+
     init {
         loadPlans()
         refreshPlans()
@@ -33,10 +37,8 @@ class WorkoutViewModel @Inject constructor(
     private fun loadPlans() {
         viewModelScope.launch {
             getWorkoutPlansUseCase()
-                .catch { e -> /* Manejar error */ }
-                .collect { 
-                    _plans.value = it 
-                }
+                .catch { /* Manejar error */ }
+                .collect { _plans.value = it }
         }
     }
 
@@ -48,9 +50,13 @@ class WorkoutViewModel @Inject constructor(
         }
     }
 
-    fun logSession(planId: String, durationMin: Int) {
+    /** Sprint 3: finalizar sesión activa con las series registradas */
+    fun finishSession(planId: String, durationMin: Int, setLogs: List<SetLogInput>) {
         viewModelScope.launch {
-            logWorkoutSessionUseCase(planId, durationMin)
+            logWorkoutSessionUseCase(planId, durationMin.coerceAtLeast(1), setLogs)
+            _sessionSaved.value = true
         }
     }
+
+    fun resetSessionSaved() { _sessionSaved.value = false }
 }

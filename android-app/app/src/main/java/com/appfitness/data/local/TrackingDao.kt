@@ -25,4 +25,7 @@ interface TrackingDao {
 
     @Query("UPDATE tracking_entries SET isSynced = 1 WHERE id = :entryId")
     suspend fun markEntrySynced(entryId: String)
+
+    @Query("DELETE FROM tracking_entries WHERE id = :entryId")
+    suspend fun deleteEntry(entryId: String)
 }

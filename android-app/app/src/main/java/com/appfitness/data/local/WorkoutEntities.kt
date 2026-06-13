@@ -9,8 +9,6 @@ data class WorkoutPlanEntity(
     val name: String,
     val description: String?,
     val level: String,
-    // Renombrado de `category` a `goalType` (DEFICIT | SURPLUS | MAINTENANCE).
-    // Requiere bump de versión de la BD Room (v1 → v2).
     val goalType: String,
     val updatedAt: Long
 )
@@ -34,5 +32,6 @@ data class WorkoutSessionEntity(
     val planId: String,
     val date: Long,
     val durationMin: Int,
+    val setLogsJson: String? = null, // Sprint 3: series serializadas para sync offline
     val isSynced: Boolean = false
 )

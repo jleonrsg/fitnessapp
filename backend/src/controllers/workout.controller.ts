@@ -3,7 +3,6 @@ import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
 // Obtener todos los planes — soporta filtrado por ?goal=SURPLUS&level=INTERMEDIATE
-// (query ya validada por Zod en la ruta)
 export const getWorkoutPlans = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { goal, level } = req.query;
@@ -39,20 +38,26 @@ export const getWorkoutPlanById = async (req: Request, res: Response, next: Next
   }
 };
 
-// Registrar una sesión de entrenamiento completada
+// Registrar una sesión completada, con series reales opcionales (Sprint 3)
 export const logWorkoutSession = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'No autorizado' });
 
-    const { planId, durationMin } = req.body;
+    const { planId, durationMin, setLogs } = req.body as {
+      planId: string;
+      durationMin: number;
+      setLogs?: Array<{ exerciseId: string; exerciseName: string; setNumber: number; reps: number; weightKg: number; setType: 'NORMAL' | 'TOP_SET' | 'BACK_OFF'; completed: boolean }>;
+    };
 
     const session = await prisma.workoutSession.create({
       data: {
         userId,
         planId,
-        durationMin
-      }
+        durationMin,
+        ...(setLogs && setLogs.length > 0 ? { setLogs: { create: setLogs } } : {})
+      },
+      include: { setLogs: true }
     });
 
     res.status(201).json({ success: true, data: session });
@@ -61,7 +66,7 @@ export const logWorkoutSession = async (req: AuthRequest, res: Response, next: N
   }
 };
 
-// Obtener el historial de sesiones del usuario
+// Historial de sesiones con sus series (Sprint 3)
 export const getUserSessions = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.user?.id;
@@ -70,7 +75,8 @@ export const getUserSessions = async (req: AuthRequest, res: Response, next: Nex
     const sessions = await prisma.workoutSession.findMany({
       where: { userId },
       include: {
-        plan: true
+        plan: true,
+        setLogs: { orderBy: [{ exerciseId: 'asc' }, { setNumber: 'asc' }] }
       },
       orderBy: { date: 'desc' }
     });

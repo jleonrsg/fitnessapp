@@ -11,6 +11,8 @@ import { logger } from './utils/logger';
 import workoutRoutes from './routes/workout.routes';
 import nutritionRoutes from './routes/nutrition.routes';
 import trackingRoutes from './routes/tracking.routes';
+import exerciseRoutes from './routes/exercise.routes';
+import checkinRoutes from './routes/checkin.routes';
 
 const app = express();
 const PORT = env.PORT;
@@ -34,6 +36,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/workouts', workoutRoutes);
 app.use('/api/nutrition', nutritionRoutes);
 app.use('/api/tracking', trackingRoutes);
+app.use('/api/exercises', exerciseRoutes);   // Sprint 2: catálogo importado
+app.use('/api/checkins', checkinRoutes);     // Sprint 3: revisiones periódicas
 
 // Endpoint de salud
 app.get('/health', (req, res) => {

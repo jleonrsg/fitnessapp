@@ -11,3 +11,18 @@ export const logNutritionSchema = z.object({
   mealId: z.string().uuid('mealId debe ser un UUID'),
   calories: z.coerce.number().positive().max(5000)
 });
+
+// Sprint 2: filtrado del banco de recetas
+export const recipesQuerySchema = z.object({
+  goal: goalTypeEnum.optional()
+});
+
+// Sprint 4: generador de recetas IA por macros restantes
+export const generateAiRecipeSchema = z.object({
+  goalType: goalTypeEnum,
+  targetCalories: z.coerce.number().int().min(100).max(2000),
+  targetProtein: z.coerce.number().min(0).max(150).optional(),
+  targetCarbs: z.coerce.number().min(0).max(250).optional(),
+  targetFats: z.coerce.number().min(0).max(120).optional(),
+  preferences: z.string().max(200).optional()
+});

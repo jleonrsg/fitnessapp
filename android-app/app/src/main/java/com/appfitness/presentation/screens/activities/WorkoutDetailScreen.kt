@@ -5,7 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,6 +20,7 @@ import com.appfitness.domain.model.Exercise
 fun WorkoutDetailScreen(
     planId: String,
     onBackClick: () -> Unit,
+    onStartWorkout: (String) -> Unit,
     viewModel: WorkoutViewModel = hiltViewModel()
 ) {
     val plans = viewModel.plans.collectAsState()
@@ -49,11 +50,14 @@ fun WorkoutDetailScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.logSession(plan.id, 60 /* ejemplo duracion */) },
+            // Sprint 3: en lugar de registrar una sesión vacía, arranca la sesión activa
+            ExtendedFloatingActionButton(
+                onClick = { onStartWorkout(plan.id) },
                 containerColor = MaterialTheme.colorScheme.secondary
             ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = "Completar Sesión")
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Empezar sesión")
             }
         }
     ) { padding ->

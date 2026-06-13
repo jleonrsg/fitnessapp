@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,7 +19,10 @@ import com.appfitness.domain.model.Meal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NutritionScreen(viewModel: NutritionViewModel = hiltViewModel()) {
+fun NutritionScreen(
+    onNavigateToFoodSearch: () -> Unit,
+    viewModel: NutritionViewModel = hiltViewModel()
+) {
     val plan = viewModel.plan.collectAsState()
     val dailyLog = viewModel.dailyLog.collectAsState()
     val isLoading = viewModel.isLoading.collectAsState()
@@ -27,9 +31,15 @@ fun NutritionScreen(viewModel: NutritionViewModel = hiltViewModel()) {
         topBar = {
             TopAppBar(
                 title = { Text("Mi Nutrición") },
+                actions = {
+                    IconButton(onClick = onNavigateToFoodSearch) {
+                        Icon(Icons.Default.Search, contentDescription = "Buscar alimentos")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
         }
@@ -65,7 +75,7 @@ fun NutritionScreen(viewModel: NutritionViewModel = hiltViewModel()) {
                         Text("Progreso Calórico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
-                            progress = progress,
+                            progress = { progress },
                             modifier = Modifier.fillMaxWidth().height(12.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant

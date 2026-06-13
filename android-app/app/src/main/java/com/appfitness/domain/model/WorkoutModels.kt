@@ -27,3 +27,14 @@ data class WorkoutSession(
     val date: Long,
     val durationMin: Int
 )
+
+/** Sprint 3: serie registrada en la pantalla de sesión activa (tabla reps × peso) */
+data class SetLogInput(
+    val exerciseId: String,
+    val exerciseName: String,
+    val setNumber: Int,
+    val reps: Int,
+    val weightKg: Float,
+    val setType: String = "NORMAL", // NORMAL | TOP_SET | BACK_OFF
+    val completed: Boolean = true
+)

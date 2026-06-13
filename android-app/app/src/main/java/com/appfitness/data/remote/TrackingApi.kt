@@ -17,6 +17,7 @@ interface TrackingApi {
         @Part("weightKg") weightKg: RequestBody,
         @Part("measurements") measurements: RequestBody?,
         @Part("note") note: RequestBody?,
+        @Part("photoTypes") photoTypes: RequestBody?, // Sprint 3: '["FRONT","BACK","SIDE"]'
         @Part photos: List<MultipartBody.Part>
     ): TrackingEntryResponse
 }
@@ -31,11 +32,17 @@ data class TrackingEntryResponse(
     val data: TrackingEntryDto
 )
 
+data class PhotoMetaDto(
+    val url: String,
+    val type: String // FRONT | BACK | SIDE | OTHER
+)
+
 data class TrackingEntryDto(
     val id: String,
     val date: String,
     val weightKg: Float,
     val photoUrls: List<String>?,
+    val photosMeta: List<PhotoMetaDto>?,
     val measurements: Map<String, Float>?,
     val note: String?,
     val aiAnalysis: AIAnalysisDto?

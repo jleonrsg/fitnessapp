@@ -1,14 +1,17 @@
 package com.appfitness.data.repository
 
-import com.appfitness.data.local.WorkoutDao
 import com.appfitness.data.local.ExerciseEntity
+import com.appfitness.data.local.WorkoutDao
 import com.appfitness.data.local.WorkoutPlanEntity
 import com.appfitness.data.local.WorkoutSessionEntity
 import com.appfitness.data.remote.LogSessionRequest
+import com.appfitness.data.remote.SetLogDto
 import com.appfitness.data.remote.WorkoutApi
 import com.appfitness.domain.model.Exercise
+import com.appfitness.domain.model.SetLogInput
 import com.appfitness.domain.model.WorkoutPlan
 import com.appfitness.domain.repository.WorkoutRepository
+import com.google.gson.Gson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -17,6 +20,8 @@ class WorkoutRepositoryImpl(
     private val dao: WorkoutDao,
     private val api: WorkoutApi
 ) : WorkoutRepository {
+
+    private val gson = Gson()
 
     override fun getWorkoutPlans(): Flow<List<WorkoutPlan>> {
         return dao.getWorkoutPlans().map { plans ->
@@ -60,21 +65,25 @@ class WorkoutRepositoryImpl(
         return entity.toDomain(exercises)
     }
 
-    override suspend fun logSession(planId: String, durationMin: Int): Boolean {
+    override suspend fun logSession(planId: String, durationMin: Int, setLogs: List<SetLogInput>): Boolean {
         val sessionId = UUID.randomUUID().toString()
         val session = WorkoutSessionEntity(
-            id = sessionId, planId = planId, date = System.currentTimeMillis(), durationMin = durationMin
+            id = sessionId,
+            planId = planId,
+            date = System.currentTimeMillis(),
+            durationMin = durationMin,
+            setLogsJson = if (setLogs.isEmpty()) null else gson.toJson(setLogs)
         )
         dao.insertSession(session)
 
         return try {
-            val res = api.logSession(LogSessionRequest(planId, durationMin))
+            val res = api.logSession(LogSessionRequest(planId, durationMin, setLogs.toDto()))
             if (res.success) {
                 dao.markSessionSynced(sessionId)
             }
             true
         } catch (e: Exception) {
-            // Quedará marcado como isSynced = false para posterior sincronización
+            // Quedará isSynced = false para sincronización posterior
             true
         }
     }
@@ -83,7 +92,10 @@ class WorkoutRepositoryImpl(
         val unsynced = dao.getUnsyncedSessions()
         for (session in unsynced) {
             try {
-                val res = api.logSession(LogSessionRequest(session.planId, session.durationMin))
+                val setLogs: List<SetLogInput> = session.setLogsJson?.let {
+                    gson.fromJson(it, Array<SetLogInput>::class.java).toList()
+                } ?: emptyList()
+                val res = api.logSession(LogSessionRequest(session.planId, session.durationMin, setLogs.toDto()))
                 if (res.success) {
                     dao.markSessionSynced(session.id)
                 }
@@ -92,6 +104,11 @@ class WorkoutRepositoryImpl(
             }
         }
     }
+
+    private fun List<SetLogInput>.toDto(): List<SetLogDto>? =
+        if (isEmpty()) null else map {
+            SetLogDto(it.exerciseId, it.exerciseName, it.setNumber, it.reps, it.weightKg, it.setType, it.completed)
+        }
 }
 
 // Extension Functions para mapeo

@@ -2,6 +2,7 @@ package com.appfitness.di
 
 import android.content.Context
 import androidx.room.Room
+import com.appfitness.data.health.HealthConnectManager
 import com.appfitness.data.local.AppDatabase
 import com.appfitness.data.local.NutritionDao
 import com.appfitness.data.local.TokenManager
@@ -9,15 +10,19 @@ import com.appfitness.data.local.TrackingDao
 import com.appfitness.data.local.WorkoutDao
 import com.appfitness.data.remote.AuthApi
 import com.appfitness.data.remote.AuthInterceptor
+import com.appfitness.data.remote.CheckInApi
 import com.appfitness.data.remote.NutritionApi
+import com.appfitness.data.remote.OpenFoodFactsApi
 import com.appfitness.data.remote.TokenAuthenticator
 import com.appfitness.data.remote.TrackingApi
 import com.appfitness.data.remote.WorkoutApi
 import com.appfitness.data.repository.AuthRepositoryImpl
+import com.appfitness.data.repository.CheckInRepositoryImpl
 import com.appfitness.data.repository.NutritionRepositoryImpl
 import com.appfitness.data.repository.TrackingRepositoryImpl
 import com.appfitness.data.repository.WorkoutRepositoryImpl
 import com.appfitness.domain.repository.AuthRepository
+import com.appfitness.domain.repository.CheckInRepository
 import com.appfitness.domain.repository.NutritionRepository
 import com.appfitness.domain.repository.TrackingRepository
 import com.appfitness.domain.repository.WorkoutRepository
@@ -29,6 +34,7 @@ import com.appfitness.domain.usecase.GetTrackingHistoryUseCase
 import com.appfitness.domain.usecase.GetWorkoutPlansUseCase
 import com.appfitness.domain.usecase.LogMealUseCase
 import com.appfitness.domain.usecase.LogWorkoutSessionUseCase
+import com.appfitness.domain.usecase.SyncTrackingUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -52,7 +58,8 @@ object AppModule {
      * Para dispositivo físico, usar la IP local del backend.
      * TODO: mover a BuildConfig por buildType.
      */
-    private const val BASE_URL = "http://10.0.2.2:3000/"
+    private const val BASE_URL = "http://192.168.1.47:3000/"
+    private const val OFF_BASE_URL = "https://world.openfoodfacts.org/"
 
     // ─────────────── Almacenamiento seguro ───────────────
 
@@ -67,7 +74,7 @@ object AppModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "appfitness.db")
-            // v1 → v2 renombró workout_plans.category a goalType.
+            // v2→v3 (Sprint 3): setLogsJson y photoTypesStr.
             // Aceptable en desarrollo; sustituir por Migration antes de release.
             .fallbackToDestructiveMigration()
             .build()
@@ -139,6 +146,25 @@ object AppModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
 
+    /**
+     * Sprint 4: Retrofit independiente para Open Food Facts
+     * (API pública externa, sin Bearer token de nuestra app).
+     */
+    @Provides
+    @Singleton
+    @Named("offRetrofit")
+    fun provideOffRetrofit(): Retrofit {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(OFF_BASE_URL)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
     @Provides
     @Singleton
     fun provideWorkoutApi(retrofit: Retrofit): WorkoutApi = retrofit.create(WorkoutApi::class.java)
@@ -150,6 +176,22 @@ object AppModule {
     @Provides
     @Singleton
     fun provideTrackingApi(retrofit: Retrofit): TrackingApi = retrofit.create(TrackingApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCheckInApi(retrofit: Retrofit): CheckInApi = retrofit.create(CheckInApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideOpenFoodFactsApi(@Named("offRetrofit") retrofit: Retrofit): OpenFoodFactsApi =
+        retrofit.create(OpenFoodFactsApi::class.java)
+
+    // ─────────────── Health Connect (Sprint 4) ───────────────
+
+    @Provides
+    @Singleton
+    fun provideHealthConnectManager(@ApplicationContext context: Context): HealthConnectManager =
+        HealthConnectManager(context)
 
     // ─────────────── Repositorios ───────────────
 
@@ -172,6 +214,11 @@ object AppModule {
     @Singleton
     fun provideTrackingRepository(dao: TrackingDao, api: TrackingApi): TrackingRepository =
         TrackingRepositoryImpl(dao, api)
+
+    @Provides
+    @Singleton
+    fun provideCheckInRepository(api: CheckInApi): CheckInRepository =
+        CheckInRepositoryImpl(api)
 
     // ─────────────── Use Cases ───────────────
 
@@ -198,4 +245,7 @@ object AppModule {
 
     @Provides
     fun provideAddTrackingEntryUseCase(repo: TrackingRepository) = AddTrackingEntryUseCase(repo)
+
+    @Provides
+    fun provideSyncTrackingUseCase(repo: TrackingRepository) = SyncTrackingUseCase(repo)
 }

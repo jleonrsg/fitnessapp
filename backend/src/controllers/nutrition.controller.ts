@@ -1,7 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
 import { GoalType } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { generateRecipeWithClaude } from '../integrations/anthropic.service';
 
 // Obtener plan nutricional actual del usuario
 export const getMyNutritionPlan = async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -9,13 +10,9 @@ export const getMyNutritionPlan = async (req: AuthRequest, res: Response, next: 
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'No autorizado' });
 
-    let plan = await prisma.nutritionPlan.findFirst({
+    const plan = await prisma.nutritionPlan.findFirst({
       where: { userId },
-      include: {
-        meals: {
-          include: { recipe: true }
-        }
-      },
+      include: { meals: { include: { recipe: true } } },
       orderBy: { createdAt: 'desc' }
     });
 
@@ -27,7 +24,7 @@ export const getMyNutritionPlan = async (req: AuthRequest, res: Response, next: 
   }
 };
 
-// Generar un nuevo plan filtrado por goalType del usuario
+// Generar un nuevo plan: filtra recetas por goalType y las baraja para dar variedad (Sprint 2)
 export const generateNutritionPlan = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.user?.id;
@@ -35,11 +32,7 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
 
     const { calorieGoal, goalType } = req.body;
 
-    // Filtrar recetas por el objetivo del usuario
-    const recipes = await prisma.recipe.findMany({
-      where: { goalType: goalType as GoalType },
-      take: 4
-    });
+    const recipes = await prisma.recipe.findMany({ where: { goalType: goalType as GoalType } });
 
     if (recipes.length < 4) {
       return res.status(400).json({
@@ -48,18 +41,28 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
       });
     }
 
+    // Barajar (Fisher–Yates) y tomar 4 para que cada plan sea distinto
+    for (let i = recipes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [recipes[i], recipes[j]] = [recipes[j], recipes[i]];
+    }
+    const picked = recipes.slice(0, 4);
+    const types = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'] as const;
+
     const newPlan = await prisma.nutritionPlan.create({
       data: {
         userId,
         calorieGoal,
         goalType: goalType as GoalType,
         meals: {
-          create: [
-            { type: 'BREAKFAST', recipeId: recipes[0].id, calories: recipes[0].calories, protein: recipes[0].protein, carbs: recipes[0].carbs, fats: recipes[0].fats },
-            { type: 'LUNCH',     recipeId: recipes[1].id, calories: recipes[1].calories, protein: recipes[1].protein, carbs: recipes[1].carbs, fats: recipes[1].fats },
-            { type: 'SNACK',     recipeId: recipes[2].id, calories: recipes[2].calories, protein: recipes[2].protein, carbs: recipes[2].carbs, fats: recipes[2].fats },
-            { type: 'DINNER',    recipeId: recipes[3].id, calories: recipes[3].calories, protein: recipes[3].protein, carbs: recipes[3].carbs, fats: recipes[3].fats },
-          ]
+          create: picked.map((r, i) => ({
+            type: types[i],
+            recipeId: r.id,
+            calories: r.calories,
+            protein: r.protein,
+            carbs: r.carbs,
+            fats: r.fats
+          }))
         }
       },
       include: { meals: { include: { recipe: true } } }
@@ -71,6 +74,50 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
   }
 };
 
+// Sprint 2: GET /api/nutrition/recipes?goal= — banco de recetas filtrable
+export const getRecipes = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { goal } = req.query;
+    const where = goal ? { goalType: goal as GoalType } : {};
+    const recipes = await prisma.recipe.findMany({ where, orderBy: { name: 'asc' } });
+    res.status(200).json({ success: true, count: recipes.length, data: recipes });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Sprint 4: POST /api/nutrition/recipes/generate — receta IA por macros restantes
+export const generateAiRecipe = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'No autorizado' });
+
+    const { goalType, targetCalories, targetProtein, targetCarbs, targetFats, preferences } = req.body;
+
+    const aiRecipe = await generateRecipeWithClaude({
+      goalType, targetCalories, targetProtein, targetCarbs, targetFats, preferences
+    });
+
+    const saved = await prisma.recipe.create({
+      data: {
+        name: aiRecipe.name,
+        goalType: goalType as GoalType,
+        ingredients: aiRecipe.ingredients,
+        instructions: aiRecipe.instructions,
+        prepTimeMin: aiRecipe.prepTimeMin,
+        calories: aiRecipe.calories,
+        protein: aiRecipe.protein,
+        carbs: aiRecipe.carbs,
+        fats: aiRecipe.fats,
+        source: 'ai-generated'
+      }
+    });
+
+    res.status(201).json({ success: true, data: saved });
+  } catch (error) {
+    next(error);
+  }
+};
 
 // Registrar progreso diario
 export const logDailyNutrition = async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -87,21 +134,13 @@ export const logDailyNutrition = async (req: AuthRequest, res: Response, next: N
 
     if (!dailyLog) {
       dailyLog = await prisma.dailyLog.create({
-        data: {
-          userId,
-          date: logDate,
-          mealsCompleted: [mealId],
-          totalCalories: calories
-        }
+        data: { userId, date: logDate, mealsCompleted: [mealId], totalCalories: calories }
       });
     } else {
       if (!dailyLog.mealsCompleted.includes(mealId)) {
         dailyLog = await prisma.dailyLog.update({
           where: { id: dailyLog.id },
-          data: {
-            mealsCompleted: { push: mealId },
-            totalCalories: { increment: calories }
-          }
+          data: { mealsCompleted: { push: mealId }, totalCalories: { increment: calories } }
         });
       }
     }

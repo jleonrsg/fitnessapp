@@ -35,8 +35,6 @@ data class WorkoutDto(
     val name: String,
     val description: String?,
     val level: String,
-    // Renombrado de `category` a `goalType`: el backend devuelve goalType
-    // (DEFICIT | SURPLUS | MAINTENANCE) tras la migración del schema.
     val goalType: String,
     val updatedAt: String,
     val exercises: List<ExerciseDto>?
@@ -54,9 +52,21 @@ data class ExerciseDto(
     val instructions: String?
 )
 
+// Sprint 3: serie real registrada durante la sesión (tabla reps × peso)
+data class SetLogDto(
+    val exerciseId: String,
+    val exerciseName: String,
+    val setNumber: Int,
+    val reps: Int,
+    val weightKg: Float,
+    val setType: String, // NORMAL | TOP_SET | BACK_OFF
+    val completed: Boolean = true
+)
+
 data class LogSessionRequest(
     val planId: String,
-    val durationMin: Int
+    val durationMin: Int,
+    val setLogs: List<SetLogDto>? = null
 )
 
 data class SessionResponse(

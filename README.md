@@ -1,6 +1,8 @@
 # 🏋️ AppFitness
 
-Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos físicos**: volumen, definición o mantenimiento. Combina un banco de rutinas de entrenamiento personalizado con un banco de recetas adaptadas a tus macros.
+Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos físicos**: volumen, definición o mantenimiento. Combina un banco de rutinas con registro de series reales, un banco de recetas adaptadas a tus macros y seguimiento de progreso con fotos y análisis IA.
+
+> ✅ Sprints 0–4 completados. Ver `.agent/agent.md` para el estado detallado y `docs/GUIA_PRUEBAS_LOCAL.md` para probarlo en local.
 
 ---
 
@@ -19,110 +21,119 @@ Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos fís
 ```
 ┌─────────────────────┐        ┌────────────────────────┐
 │   Android App       │◄──────►│   Backend API           │
-│   (Kotlin)          │  REST  │   (Node.js / Express)   │
-└─────────────────────┘        └──────────┬─────────────┘
-                                           │
-                                           ▼
-                                   ┌───────────────┐
-                                   │  PostgreSQL    │
-                                   │  (via Prisma)  │
-                                   └───────────────┘
+│ Kotlin · Compose    │  REST  │ Node.js · Express · TS  │
+│ Hilt · Room · Coil  │        └──────────┬─────────────┘
+│ Health Connect      │                   │
+└─────────┬───────────┘                   ▼
+          │                       ┌───────────────┐
+          ▼                       │  PostgreSQL    │
+  Open Food Facts (vivo)          │  (via Prisma)  │
+                                  └───────────────┘
+          Anthropic API (análisis de progreso + recetas IA)
 ```
 
 ---
 
 ## 📦 Módulos
 
-### 1. 🏃 Banco de Rutinas
-- Planes de entrenamiento por **objetivo** (volumen / definición / mantenimiento) y **nivel** (principiante, intermedio, avanzado).
-- Ejercicios categorizados por **grupo muscular** (Push, Pull, Pierna, Hombro, Brazos).
-- Registro de sesiones completadas con historial.
+### 1. 🏃 Entrenamiento
+- Planes por **objetivo** y **nivel**, con ejercicios por grupo muscular.
+- **Sesión activa** con tabla de series reales (reps × peso), tipos *Top Set / Back Off*, cronómetro y series añadibles.
+- **Catálogo de ~900 ejercicios** importado de fuentes abiertas (free-exercise-db + wger) con imágenes, instrucciones y atribución de licencia: `GET /api/exercises`.
 
-### 2. 🥗 Banco de Recetas y Nutrición
-- Recetas con información nutricional completa (calorías, proteína, carbohidratos, grasas).
-- Planes nutricionales **personalizados por objetivo** (generados automáticamente).
-- Registro diario de comidas y calorías consumidas.
+### 2. 🥗 Nutrición
+- Banco de recetas con macros completos, filtrable por objetivo: `GET /api/nutrition/recipes?goal=`.
+- Planes nutricionales generados con variedad (selección aleatoria entre las recetas del objetivo).
+- **Generador de recetas IA** ajustadas a los macros restantes (Claude + validación Zod): `POST /api/nutrition/recipes/generate`.
+- Buscador de alimentos sobre **Open Food Facts** (nombre o código de barras) desde la app.
 
-### 3. 📊 Seguimiento de Progreso
-- Registro de peso y medidas corporales (cintura, cadera, pecho, brazos, piernas).
-- Galería de fotos de progreso.
-- Análisis IA de evolución (`aiAnalysis`: feedback + score + recomendaciones).
+### 3. 📊 Seguimiento
+- Registro de peso + nota + **fotos tipadas FRONT/BACK/SIDE** (galería), con funcionamiento **offline-first**.
+- **Gráfica de evolución del peso** y **comparador de fotos por fechas**.
+- **Análisis IA real** de cada registro (Claude; fallback a reglas si no hay API key).
+- **Revisión quincenal** (check-in): cumplimiento de entrenamiento y dieta, peso en ayunas, pasos y calidad del sueño.
+- **Health Connect**: pasos de hoy y último peso en el Dashboard.
 
 ---
 
 ## 🚀 Inicio Rápido (Backend)
 
 ### Requisitos
-- Node.js >= 18
-- PostgreSQL corriendo localmente
+- Node.js >= 18 · PostgreSQL en local
 
-### Instalación
+### Instalación y arranque
 
 ```bash
 cd backend
 npm install
+cp .env.example .env       # rellena DATABASE_URL y genera secretos JWT
+npm run prisma:migrate     # crea/actualiza el schema
+npm run prisma:seed        # 7 planes + 12 recetas base
+npm run prisma:seed:extra  # +12 recetas (Sprint 2)
+npm run import:exercises   # catálogo de ejercicios (free-exercise-db + wger)
+npm run dev                # http://localhost:3000
 ```
 
-### Configurar variables de entorno
-
-Edita el archivo `.env`:
-
-```env
-DATABASE_URL="postgresql://usuario:password@localhost:5432/appfitness"
-JWT_SECRET="tu_secreto_jwt"
-PORT=3000
-```
-
-### Migrar base de datos y arrancar
-
-```bash
-npm run prisma:migrate   # Aplica las migraciones
-npm run prisma:generate  # Genera el cliente Prisma
-npm run dev              # Servidor en http://localhost:3000
-```
+`ANTHROPIC_API_KEY` es opcional: sin ella, el análisis de progreso usa reglas y el generador de recetas IA responde 503.
 
 ---
 
 ## 📡 API Reference
 
-### Autenticación
+### Autenticación — `/api/auth` *(rate limit 10/15min)*
 ```
-POST /api/auth/register    → Crear cuenta
-POST /api/auth/login       → Obtener JWT
-```
-
-### Rutinas
-```
-GET  /api/workouts/plans              → Listar planes (+ ejercicios)
-GET  /api/workouts/plans/:id          → Detalle de plan
-POST /api/workouts/sessions  [auth]   → Registrar sesión completada
-GET  /api/workouts/sessions  [auth]   → Historial de sesiones
+POST /register   → Crear cuenta { token, refreshToken, user }
+POST /login      → Login { token, refreshToken, user }
+POST /refresh    → Renovar tokens
+GET  /me [auth]  → Usuario actual
 ```
 
-### Nutrición
+### Rutinas — `/api/workouts` *(auth)*
 ```
-GET  /api/nutrition/my-plan  [auth]   → Plan nutricional actual
-POST /api/nutrition/generate [auth]   → Generar nuevo plan
-POST /api/nutrition/log      [auth]   → Registrar comida del día
+GET  /?goal=SURPLUS&level=INTERMEDIATE → Planes con filtros (+ ejercicios)
+GET  /:id                              → Detalle de plan
+POST /sessions                         → Registrar sesión (admite setLogs[]: series reales)
+GET  /sessions                         → Historial con series
 ```
 
-### Seguimiento
+### Catálogo de ejercicios — `/api/exercises` *(auth)*
 ```
-POST /api/tracking/entry     [auth]   → Registrar peso + medidas
-GET  /api/tracking/entries   [auth]   → Historial de seguimiento
+GET /?category=PUSH&muscle=chest&level=BEGINNER&q=press&page=1&limit=20
+GET /:id
+```
+
+### Nutrición — `/api/nutrition` *(auth)*
+```
+GET  /                       → Plan actual
+POST /                       → Generar plan (recetas del objetivo, con variedad)
+GET  /recipes?goal=DEFICIT   → Banco de recetas filtrable
+POST /recipes/generate       → Receta IA por macros restantes (requiere ANTHROPIC_API_KEY)
+POST /log                    → Registrar comida del día
+```
+
+### Seguimiento — `/api/tracking` *(auth)*
+```
+POST / → multipart: weightKg, note?, measurements?, photoTypes? ('["FRONT","BACK","SIDE"]'), photos (máx 3 × 5MB)
+GET  / → Historial (incluye photosMeta y aiAnalysis)
+```
+
+### Check-ins — `/api/checkins` *(auth)*
+```
+POST / → { trainingScore 1-10, trainingNotes?, nutritionScore 1-10, nutritionNotes?, fastingWeightKg?, avgDailySteps?, sleepQuality? 1-5 }
+GET  / → Historial de revisiones
 ```
 
 ---
 
-## ⚠️ Gaps Actuales / Trabajo Pendiente
+## 🗃️ Fuentes de datos abiertas
 
-- [ ] Añadir `goalType` a `WorkoutPlan` y `Recipe` (filtrado por objetivo).
-- [ ] Endpoints de filtrado: `?goal=SURPLUS&level=INTERMEDIATE`.
-- [ ] Seed script con banco de rutinas y recetas reales.
-- [ ] Mejorar generador de planes nutricionales (filtrar por objetivo del usuario).
-- [ ] App Android: pantalla Home con resumen diario.
-- [ ] App Android: módulo de tracking con gráficas.
-- [ ] Integración IA para análisis de progreso.
+| Fuente | Uso | Licencia |
+|--------|-----|----------|
+| [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | ETL → catálogo de ejercicios con imágenes | Unlicense |
+| [wger](https://wger.de) | ETL → catálogo de ejercicios (multilingüe) | CC-BY-SA 4.0 |
+| [Open Food Facts](https://world.openfoodfacts.org) | Consulta en vivo desde la app (alimentos/barcode) | ODbL |
+
+El catálogo guarda `source`, `sourceId` y `license` por ejercicio para cumplir la atribución.
 
 ---
 
@@ -131,34 +142,22 @@ GET  /api/tracking/entries   [auth]   → Historial de seguimiento
 ```
 appfitnes/
 ├── README.md
-├── .agent/
-│   └── agent.md              ← Especificación del agente de desarrollo
+├── .agent/agent.md           ← Especificación del agente de desarrollo
+├── docs/GUIA_PRUEBAS_LOCAL.md← Guía paso a paso para probar en local
 ├── backend/
-│   ├── .env
-│   ├── package.json
-│   ├── tsconfig.json
 │   ├── prisma/
-│   │   └── schema.prisma     ← Modelos de datos
-│   └── src/
-│       ├── index.ts
-│       ├── controllers/
-│       ├── routes/
-│       ├── middleware/
-│       ├── services/
-│       ├── integrations/
-│       └── utils/
-└── android-app/
-    └── app/
-        └── src/main/         ← Código Kotlin
+│   │   ├── schema.prisma     ← Modelos (User, WorkoutPlan, SetLog, CheckIn, ExerciseCatalog…)
+│   │   ├── seed.ts           ← Seed base (7 planes + 12 recetas)
+│   │   └── seed-extra-recipes.ts
+│   ├── scripts/import-exercises.ts ← ETL de ejercicios
+│   └── src/{index.ts, controllers/, routes/, schemas/, middleware/, integrations/, lib/, config/, utils/}
+└── android-app/app/src/main/ ← Kotlin · Compose · Hilt · Room · Retrofit
 ```
 
 ---
 
 ## 🛠️ Tecnologías
 
-- **Backend**: Node.js · Express · TypeScript · Prisma · PostgreSQL
-- **Auth**: JWT + bcrypt
-- **Validación**: Zod
-- **Android**: Kotlin
-- **Logging**: Winston
-- **Rate limiting**: express-rate-limit
+- **Backend**: Node.js · Express · TypeScript · Prisma · PostgreSQL · Zod · JWT (access+refresh) · Winston · express-rate-limit
+- **IA**: Anthropic API (claude-haiku-4-5) con salidas validadas por Zod y fallback a reglas
+- **Android**: Kotlin · Jetpack Compose · Hilt · Room · Retrofit · Coil · Health Connect · EncryptedSharedPreferences

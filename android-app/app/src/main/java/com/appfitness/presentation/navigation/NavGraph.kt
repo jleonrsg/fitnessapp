@@ -20,12 +20,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.appfitness.presentation.screens.activities.ActiveWorkoutScreen
 import com.appfitness.presentation.screens.activities.ActivitiesScreen
 import com.appfitness.presentation.screens.activities.WorkoutDetailScreen
 import com.appfitness.presentation.screens.auth.LoginScreen
 import com.appfitness.presentation.screens.auth.RegisterScreen
+import com.appfitness.presentation.screens.checkin.CheckInScreen
 import com.appfitness.presentation.screens.dashboard.DashboardScreen
+import com.appfitness.presentation.screens.food.FoodSearchScreen
 import com.appfitness.presentation.screens.nutrition.NutritionScreen
+import com.appfitness.presentation.screens.tracking.PhotoCompareScreen
 import com.appfitness.presentation.screens.tracking.TrackingScreen
 
 /**
@@ -123,7 +127,8 @@ fun AppNavigation(isLoggedIn: Boolean) {
                 DashboardScreen(
                     onNavigateToActivities = { navController.navigate(Screen.Activities.route) },
                     onNavigateToNutrition = { navController.navigate(Screen.Nutrition.route) },
-                    onNavigateToTracking = { navController.navigate(Screen.Tracking.route) }
+                    onNavigateToTracking = { navController.navigate(Screen.Tracking.route) },
+                    onNavigateToCheckIn = { navController.navigate(Screen.CheckIn.route) }
                 )
             }
 
@@ -140,16 +145,52 @@ fun AppNavigation(isLoggedIn: Boolean) {
                 val planId = backStackEntry.arguments?.getString("planId") ?: ""
                 WorkoutDetailScreen(
                     planId = planId,
+                    onBackClick = { navController.popBackStack() },
+                    onStartWorkout = { id -> navController.navigate(Screen.ActiveWorkout.createRoute(id)) }
+                )
+            }
+
+            // Sprint 3: sesión activa con registro de series
+            composable(
+                route = Screen.ActiveWorkout.route,
+                arguments = listOf(navArgument("planId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val planId = backStackEntry.arguments?.getString("planId") ?: ""
+                ActiveWorkoutScreen(
+                    planId = planId,
+                    onFinish = { navController.popBackStack(Screen.Activities.route, inclusive = false) },
                     onBackClick = { navController.popBackStack() }
                 )
             }
 
             composable(Screen.Nutrition.route) {
-                NutritionScreen()
+                NutritionScreen(
+                    onNavigateToFoodSearch = { navController.navigate(Screen.FoodSearch.route) }
+                )
+            }
+
+            // Sprint 4: buscador Open Food Facts
+            composable(Screen.FoodSearch.route) {
+                FoodSearchScreen(onBackClick = { navController.popBackStack() })
             }
 
             composable(Screen.Tracking.route) {
-                TrackingScreen()
+                TrackingScreen(
+                    onNavigateToCompare = { navController.navigate(Screen.PhotoCompare.route) }
+                )
+            }
+
+            // Sprint 3: comparador de fotos por fechas
+            composable(Screen.PhotoCompare.route) {
+                PhotoCompareScreen(onBackClick = { navController.popBackStack() })
+            }
+
+            // Sprint 3: revisión quincenal
+            composable(Screen.CheckIn.route) {
+                CheckInScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onSent = { navController.popBackStack() }
+                )
             }
         }
     }
