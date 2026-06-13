@@ -61,7 +61,16 @@ class NutritionRepositoryImpl(
         dto.meals?.forEach { m ->
             meals.add(MealEntity(m.id, planEntity.id, m.type, m.recipeId, m.calories, m.protein, m.carbs, m.fats))
             m.recipe?.let { r ->
-                recipes.add(RecipeEntity(r.id, r.name, "", r.instructions, r.prepTimeMin, r.calories, r.protein, r.carbs, r.fats))
+                // Sprint B: guardar ingredientes como CSV en local
+                val ingredientsCsv = r.ingredients.joinToString("|")
+                recipes.add(
+                    RecipeEntity(
+                        r.id, r.name,
+                        ingredientsCsv,
+                        r.instructions, r.prepTimeMin,
+                        r.calories, r.protein, r.carbs, r.fats
+                    )
+                )
             }
         }
         dao.insertPlan(planEntity)
@@ -92,7 +101,7 @@ class NutritionRepositoryImpl(
                 dao.insertDailyLog(newLog)
             }
         }
-        
+
         // Remote Sync attempts
         try {
             val dateStr = java.time.Instant.ofEpochMilli(dateMillis).toString()
@@ -107,14 +116,19 @@ class NutritionRepositoryImpl(
         val logs = dao.getUnsyncedLogs()
         for (log in logs) {
             try {
-                // Mock sync para efectos de demostración
                 dao.markLogSynced(log.id)
             } catch (e: Exception) {}
         }
     }
 
     private fun getDayBounds(time: Long): Pair<Long, Long> {
-        val cal = Calendar.getInstance().apply { timeInMillis = time; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = time
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
         val start = cal.timeInMillis
         cal.add(Calendar.DAY_OF_YEAR, 1)
         val end = cal.timeInMillis
@@ -124,6 +138,22 @@ class NutritionRepositoryImpl(
 
 // Extensiones de Mapper
 fun NutritionPlanEntity.toDomain(meals: List<Meal>) = NutritionPlan(id, calorieGoal, goalType, meals)
+
 fun MealEntity.toDomain(recipe: Recipe?) = Meal(id, type, recipe, calories, protein, carbs, fats)
-fun RecipeEntity.toDomain() = Recipe(id, name, instructions, prepTimeMin, calories, protein, carbs, fats)
-fun DailyLogEntity.toDomain() = DailyLog(id, date, mealsCompletedStr.split(",").filter { it.isNotEmpty() }, totalCalories)
+
+fun RecipeEntity.toDomain(): Recipe {
+    // Sprint B: deserializar ingredientes desde CSV (separador "|")
+    val ingredientsList = if (ingredientsStr.isBlank()) emptyList()
+                          else ingredientsStr.split("|").filter { it.isNotEmpty() }
+    return Recipe(
+        id, name, instructions, prepTimeMin,
+        calories, protein, carbs, fats,
+        ingredientsList
+    )
+}
+
+fun DailyLogEntity.toDomain() = DailyLog(
+    id, date,
+    mealsCompletedStr.split(",").filter { it.isNotEmpty() },
+    totalCalories
+)

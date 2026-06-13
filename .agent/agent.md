@@ -1,13 +1,13 @@
 # AppFitness Agent
 
-> **Última actualización:** 2026-06-13 — ✅ SPRINTS 0–4 COMPLETADOS. Auth, validación, banco de datos real, paridad con la app de referencia (series, fotos, check-ins) e IA real.
+> **Última actualización:** 2026-06-13 — ✅ SPRINTS 0–4 + SPRINT B COMPLETADOS. Auth, validación, banco de datos real, paridad con la app de referencia (series, fotos, check-ins), IA real, e ingredientes con cantidades en recetas.
 
 ## Rol y Propósito
 
 Eres el agente de desarrollo de **AppFitness**, una app Android (Kotlin/Compose) con backend Node.js que ayuda al usuario a conseguir sus objetivos físicos (volumen, definición o mantenimiento) mediante:
 
 1. **Banco de rutinas** — planes y ejercicios por objetivo/nivel/grupo muscular, con **registro de series reales (peso × reps)** y un **catálogo importado de ~900 ejercicios**.
-2. **Banco de recetas** — filtradas por objetivo/macros, con **generación IA** por macros restantes y búsqueda de alimentos en **Open Food Facts**.
+2. **Banco de recetas** — filtradas por objetivo/macros, con **ingredientes y cantidades expandibles**, **generación IA** por macros restantes y búsqueda de alimentos en **Open Food Facts**.
 3. **Seguimiento** — peso, medidas, **fotos FRONT/BACK/SIDE** con comparador por fechas y **gráfica**, **check-ins** periódicos, **análisis IA** y **Health Connect**.
 
 ---
@@ -50,7 +50,7 @@ Se evaluó Flutter y se descartó: Kotlin + Compose es el estándar oficial actu
 - **`ExerciseCatalog`** (Sprint 2): banco importado (imágenes, instrucciones, equipment, level, source/license).
 - **`CheckIn`** (Sprint 3): revisión periódica (scores 1-10, notas, peso ayunas, pasos, sueño 1-5).
 - `TrackingEntry` + **`photosMeta`** Json `[{url, type FRONT|BACK|SIDE|OTHER}]` (Sprint 3).
-- `Recipe` + **`source`** ('seed' | 'ai-generated').
+- `Recipe` + **`source`** ('seed' | 'ai-generated') + **`ingredients: String[]`** (array en BD, siempre estuvo).
 - Todos los cambios fueron **aditivos** (no rompen datos existentes); enums `SetType` añadido.
 
 ---
@@ -92,6 +92,7 @@ Se evaluó Flutter y se descartó: Kotlin + Compose es el estándar oficial actu
 - **Offline-first**: tracking guarda local con `isSynced=false` (rutas de archivo) y reenvía con `syncOfflineEntries`; sesiones serializan `setLogsJson`.
 - Fotos: Photo Picker (`PickVisualMedia`), copia Uri→cache antes de subir, tipos FRONT/BACK/SIDE.
 - Open Food Facts en `@Named("offRetrofit")` (sin token). Health Connect con degradación segura si no está disponible.
+- **Ingredientes en recetas** (Sprint B): `RecipeEntity.ingredientsStr` usa separador `|` para serialización local. `Recipe.ingredients` en dominio es `List<String>`. `MealCard` expandible con `AnimatedVisibility`.
 
 ### IA / Análisis
 - `analyzeProgressWithClaude`: Claude real si hay `ANTHROPIC_API_KEY`; si no, reglas. Salida validada con Zod.
@@ -103,27 +104,33 @@ Se evaluó Flutter y se descartó: Kotlin + Compose es el estándar oficial actu
 
 **Sprint 0 — Compilar y asegurar — ✅ COMPLETADO**
 **Sprint 1 — Auth end-to-end — ✅ COMPLETADO**
-
 **Sprint 2 — Banco de datos real — ✅ COMPLETADO (2026-06-13)**
-9. [x] ETL de ejercicios (`scripts/import-exercises.ts`, free-exercise-db + wger). Verificado: 873/873 mapeados.
-10. [x] Seed de recetas ampliado (+12) y `GET /api/nutrition/recipes?goal=`.
-
 **Sprint 3 — Paridad con app de referencia — ✅ COMPLETADO (2026-06-13)**
-11. [x] `SetLog` + UI de sesión activa (tabla reps × peso, TS/BO, timer, añadir/quitar serie).
-12. [x] Tracking real: formulario + Photo Picker, fotos FRONT/BACK/SIDE, offline-first.
-13. [x] Comparador de fotos por fechas + gráfica de peso (Canvas).
-14. [x] `CheckIn` + formulario de revisión quincenal.
-
 **Sprint 4 — Diferenciadores — ✅ COMPLETADO (2026-06-13)**
-15. [x] Análisis IA real con Claude (métricas; foto por URL preparada) + validación Zod + fallback.
-16. [x] Generador de recetas IA por macros restantes.
-17. [x] Health Connect (pasos, peso) + Open Food Facts (búsqueda/barcode).
+
+**Sprint B — Ingredientes con cantidades — ✅ COMPLETADO (2026-06-13)**
+- [x] `RecipeDto` añade `ingredients: List<String>` (propagado desde backend).
+- [x] Dominio `Recipe` añade `ingredients: List<String> = emptyList()` (retrocompatible).
+- [x] `NutritionRepositoryImpl`: serialización `|`-separada en local, deserialización en `toDomain()`.
+- [x] `NutritionScreen`: `MealCard` expandible con `AnimatedVisibility` (flecha ↓/↑).
+- Sin cambios de schema Room ni backend (los datos ya existían).
+
+**Sprint A — Reestructurar planes por días — PENDIENTE**
+- Día 1-Empujes, Día 2-Tracciones, Día 3-Piernas, navegación izquierda-derecha entre ejercicios.
+- Alta prioridad (mayor impacto visual).
+
+**Sprint C — Fotos/vídeos en ejercicios — PENDIENTE**
+- Usar `imageUrls` de `ExerciseCatalog` ya importadas.
+- Mostrar en `WorkoutDetailScreen` y `ActiveWorkoutScreen`.
+
+**Sprint D — Rediseño visual — PENDIENTE**
+- Fondo oscuro, cards más elaboradas, tipografía más grande, similar a app de referencia MRQ.
 
 ---
 
 ## Deuda Técnica Pendiente (antes de release)
 - **Migraciones Room reales**: ahora `fallbackToDestructiveMigration` (v3). Escribir `Migration` v1→v2→v3 antes de publicar.
-- **BASE_URL a BuildConfig** por buildType (ahora hardcodeada `10.0.2.2:3000`).
+- **BASE_URL a BuildConfig** por buildType (ahora hardcodeada `192.168.1.47:3000`).
 - **S3 real**: `s3.service.ts` es un mock; integrar AWS SDK.
 - **Escáner de barcode** con CameraX + ML Kit (ahora código manual en el buscador OFF).
 - **wger** no testado desde el sandbox de desarrollo (sí free-exercise-db); validar en local con red.

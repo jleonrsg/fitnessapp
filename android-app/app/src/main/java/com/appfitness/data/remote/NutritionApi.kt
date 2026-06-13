@@ -31,6 +31,14 @@ data class MealDto(
     val recipe: RecipeDto?
 )
 data class RecipeDto(
-    val id: String, val name: String, val instructions: String,
-    val prepTimeMin: Int, val calories: Float, val protein: Float, val carbs: Float, val fats: Float
+    val id: String,
+    val name: String,
+    val instructions: String,
+    val prepTimeMin: Int,
+    val calories: Float,
+    val protein: Float,
+    val carbs: Float,
+    val fats: Float,
+    // Sprint B: ingredientes con cantidades
+    val ingredients: List<String> = emptyList()
 )

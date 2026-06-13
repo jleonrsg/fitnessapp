@@ -25,7 +25,9 @@ data class Recipe(
     val calories: Float,
     val protein: Float,
     val carbs: Float,
-    val fats: Float
+    val fats: Float,
+    // Sprint B: ingredientes con cantidades
+    val ingredients: List<String> = emptyList()
 )
 
 data class DailyLog(
