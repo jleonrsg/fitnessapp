@@ -15,9 +15,9 @@ import androidx.room.RoomDatabase
         DailyMealSelectionEntity::class,
         TrackingEntryEntity::class
     ],
-    // v5 (Sprint E): DailyMealSelectionEntity + mealType/goalType en RecipeEntity.
+    // v6 (Sprint E+): imageUrl en RecipeEntity para banco de recetas con fotos.
     // fallbackToDestructiveMigration activo hasta release.
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

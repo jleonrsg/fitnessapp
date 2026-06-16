@@ -151,6 +151,7 @@ class NutritionRepositoryImpl(
                         name = dto.name,
                         mealType = dto.mealType,
                         goalType = dto.goalType,
+                        imageUrl = dto.imageUrl,
                         ingredientsStr = dto.ingredients.joinToString("|"),
                         instructions = dto.instructions,
                         prepTimeMin = dto.prepTimeMin,
@@ -185,6 +186,7 @@ class NutritionRepositoryImpl(
                     recipeId = recipe.id,
                     recipeName = recipe.name,
                     mealType = recipe.mealType,
+                    imageUrl = recipe.imageUrl,
                     calories = recipe.calories,
                     protein = recipe.protein,
                     carbs = recipe.carbs,
@@ -226,7 +228,7 @@ fun RecipeEntity.toDomain(): Recipe {
 fun RecipeEntity.toBankItem(): RecipeBankItem {
     val ingredientsList = if (ingredientsStr.isBlank()) emptyList()
                           else ingredientsStr.split("|").filter { it.isNotEmpty() }
-    return RecipeBankItem(id, name, mealType, goalType, calories, protein, carbs, fats, prepTimeMin, instructions, ingredientsList)
+    return RecipeBankItem(id, name, mealType, goalType, imageUrl, calories, protein, carbs, fats, prepTimeMin, instructions, ingredientsList)
 }
 
 fun DailyLogEntity.toDomain() = DailyLog(
@@ -236,5 +238,5 @@ fun DailyLogEntity.toDomain() = DailyLog(
 )
 
 fun DailyMealSelectionEntity.toDomain() = DailyMealSelection(
-    id, recipeId, recipeName, mealType, calories, protein, carbs, fats, date
+    id, recipeId, recipeName, mealType, imageUrl, calories, protein, carbs, fats, date
 )

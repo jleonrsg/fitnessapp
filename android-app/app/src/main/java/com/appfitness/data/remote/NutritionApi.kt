@@ -41,6 +41,7 @@ data class RecipeBankDto(
     val name: String,
     val goalType: String,
     val mealType: String,
+    val imageUrl: String?,
     val calories: Float,
     val protein: Float,
     val carbs: Float,

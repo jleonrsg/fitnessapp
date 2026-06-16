@@ -3,9 +3,11 @@ package com.appfitness.presentation.screens.nutrition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -17,9 +19,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.appfitness.domain.model.DailyMealSelection
 import com.appfitness.domain.model.RecipeBankItem
 
@@ -37,13 +43,12 @@ fun NutritionScreen(
     onNavigateToFoodSearch: () -> Unit,
     viewModel: NutritionViewModel = hiltViewModel()
 ) {
-    val recipeBank     by viewModel.recipeBank.collectAsState()
+    val recipeBank      by viewModel.recipeBank.collectAsState()
     val dailySelections by viewModel.dailySelections.collectAsState()
-    val selectedIds    by viewModel.selectedRecipeIds.collectAsState()
-    val totals         by viewModel.dailyTotals.collectAsState()
-    val isLoading      by viewModel.isLoadingBank.collectAsState()
+    val selectedIds     by viewModel.selectedRecipeIds.collectAsState()
+    val totals          by viewModel.dailyTotals.collectAsState()
+    val isLoading       by viewModel.isLoadingBank.collectAsState()
 
-    // Qué sección de banco está abierta en el BottomSheet
     var activeMealType by remember { mutableStateOf<String?>(null) }
     val sheetState     = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -65,7 +70,7 @@ fun NutritionScreen(
         }
     ) { padding ->
 
-        // ── BottomSheet con recetas del banco ───────────────────────────────
+        // ── BottomSheet del banco ────────────────────────────────────────────
         activeMealType?.let { mealType ->
             ModalBottomSheet(
                 onDismissRequest = { activeMealType = null },
@@ -90,22 +95,17 @@ fun NutritionScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
-            // ── Resumen calórico del día ─────────────────────────────────
-            item {
-                DailySummaryCard(totals = totals)
-            }
+            item { DailySummaryCard(totals = totals) }
 
-            // ── Secciones por tipo de comida ─────────────────────────────
             MEAL_TYPES.forEach { mealType ->
                 val sectionSelections = dailySelections.filter { it.mealType == mealType }
                 item {
                     MealTypeSection(
-                        mealType   = mealType,
-                        label      = MEAL_LABELS[mealType] ?: mealType,
-                        selections = sectionSelections,
+                        label       = MEAL_LABELS[mealType] ?: mealType,
+                        selections  = sectionSelections,
                         recipeCount = recipeBank[mealType]?.size ?: 0,
-                        onBrowse   = { activeMealType = mealType },
-                        onRemove   = { viewModel.toggleSelection(it.toRecipeBankItem()) }
+                        onBrowse    = { activeMealType = mealType },
+                        onRemove    = { viewModel.toggleSelection(it.toRecipeBankItem()) }
                     )
                 }
             }
@@ -159,7 +159,6 @@ private fun MacroChip(label: String, value: String) {
 
 @Composable
 private fun MealTypeSection(
-    mealType: String,
     label: String,
     selections: List<DailyMealSelection>,
     recipeCount: Int,
@@ -172,21 +171,16 @@ private fun MealTypeSection(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
-            // Cabecera de sección
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         if (recipeCount > 0) "$recipeCount recetas disponibles"
-                        else "Sin recetas offline — conecta para cargar",
+                        else "Conecta para cargar recetas",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -201,14 +195,13 @@ private fun MealTypeSection(
                 }
             }
 
-            // Recetas seleccionadas para este tipo
             if (selections.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
                 selections.forEach { selection ->
                     SelectionRow(selection = selection, onRemove = { onRemove(selection) })
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                 }
             }
         }
@@ -222,6 +215,18 @@ private fun SelectionRow(selection: DailyMealSelection, onRemove: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Miniatura de foto si el recipeId tiene imagen cacheada en la entidad
+        // (la imagen ya está en Coil disk cache desde cuando se cargó en el banco)
+        AsyncImage(
+            model = selection.imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 selection.recipeName,
@@ -229,7 +234,7 @@ private fun SelectionRow(selection: DailyMealSelection, onRemove: () -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "${selection.calories.toInt()} kcal · P: ${selection.protein.toInt()}g · C: ${selection.carbs.toInt()}g · G: ${selection.fats.toInt()}g",
+                "${selection.calories.toInt()} kcal · P:${selection.protein.toInt()}g · C:${selection.carbs.toInt()}g · G:${selection.fats.toInt()}g",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -281,14 +286,13 @@ private fun RecipeBankSheet(
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
                 items(recipes, key = { it.id }) { recipe ->
-                    val isSelected = selectedIds.contains(recipe.id)
                     RecipeBankCard(
                         recipe     = recipe,
-                        isSelected = isSelected,
+                        isSelected = selectedIds.contains(recipe.id),
                         onToggle   = { onToggle(recipe) }
                     )
                 }
@@ -308,26 +312,70 @@ private fun RecipeBankCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
                              else MaterialTheme.colorScheme.surfaceVariant
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 0.dp else 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 0.dp else 3.dp)
     ) {
         Column {
+            // ── Foto de cabecera ─────────────────────────────────────────
+            if (recipe.imageUrl != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                ) {
+                    AsyncImage(
+                        model = recipe.imageUrl,
+                        contentDescription = recipe.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    // Gradiente sobre la imagen para legibilidad del nombre
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        androidx.compose.ui.graphics.Color.Transparent,
+                                        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
+                                    )
+                                )
+                            )
+                    )
+                    // Nombre sobre la imagen
+                    Text(
+                        text = recipe.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp)
+                    )
+                }
+            }
+
+            // ── Info + acciones ──────────────────────────────────────────
             Row(
                 modifier = Modifier
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        recipe.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (recipe.imageUrl == null) {
+                        Text(
+                            recipe.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         "${recipe.calories.toInt()} kcal · ${recipe.prepTimeMin} min",
                         style = MaterialTheme.typography.bodySmall,
@@ -346,7 +394,7 @@ private fun RecipeBankCard(
                             Icon(
                                 imageVector = if (expanded) Icons.Default.KeyboardArrowUp
                                               else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Ocultar detalles" else "Ver detalles",
+                                contentDescription = if (expanded) "Ocultar" else "Ver detalles",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -364,11 +412,8 @@ private fun RecipeBankCard(
                 }
             }
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
+            // ── Panel expandible ─────────────────────────────────────────
+            AnimatedVisibility(visible = expanded, enter = expandVertically(), exit = shrinkVertically()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -384,10 +429,10 @@ private fun RecipeBankCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(4.dp))
-                        recipe.ingredients.forEach { ingredient ->
+                        recipe.ingredients.forEach { ing ->
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text("·  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                Text(ingredient, style = MaterialTheme.typography.bodySmall)
+                                Text(ing, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -413,12 +458,13 @@ private fun RecipeBankCard(
     }
 }
 
-// Convierte DailyMealSelection → RecipeBankItem para poder pasarlo al toggle
+// Helpers
 private fun DailyMealSelection.toRecipeBankItem() = RecipeBankItem(
     id           = recipeId,
     name         = recipeName,
     mealType     = mealType,
     goalType     = "",
+    imageUrl     = imageUrl,
     calories     = calories,
     protein      = protein,
     carbs        = carbs,
