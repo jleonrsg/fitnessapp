@@ -36,18 +36,33 @@ class WorkoutRepositoryImpl(
         try {
             val response = api.getWorkoutPlans()
             if (response.success) {
+                response.data.firstOrNull()?.exercises?.firstOrNull()?.let { ex ->
+                    android.util.Log.d("SprintC", "Exercise: ${ex.name} | imageUrls: ${ex.imageUrls}")
+                }
                 val planEntities = response.data.map { dto ->
                     WorkoutPlanEntity(
-                        id = dto.id, name = dto.name, description = dto.description,
-                        level = dto.level, goalType = dto.goalType, updatedAt = System.currentTimeMillis()
+                        id = dto.id,
+                        name = dto.name,
+                        description = dto.description,
+                        level = dto.level,
+                        goalType = dto.goalType,
+                        updatedAt = System.currentTimeMillis()
                     )
                 }
                 val exerciseEntities = response.data.flatMap { dto ->
                     dto.exercises?.map { ex ->
                         ExerciseEntity(
-                            id = ex.id, planId = ex.workoutPlanId, name = ex.name, muscleGroup = ex.muscleGroup,
-                            category = ex.category, sets = ex.sets, reps = ex.reps, restSeconds = ex.restSeconds,
-                            instructions = ex.instructions
+                            id = ex.id,
+                            planId = ex.workoutPlanId,
+                            name = ex.name,
+                            muscleGroup = ex.muscleGroup,
+                            category = ex.category,
+                            sets = ex.sets,
+                            reps = ex.reps,
+                            restSeconds = ex.restSeconds,
+                            instructions = ex.instructions,
+                            // Sprint C: serializar URLs separadas por coma
+                            imageUrlsStr = ex.imageUrls.joinToString(",")
                         )
                     } ?: emptyList()
                 }
@@ -55,7 +70,7 @@ class WorkoutRepositoryImpl(
                 dao.insertExercises(exerciseEntities)
             }
         } catch (e: Exception) {
-            // Ignorar y usar caché local (offline-first)
+            // Offline-first: usar caché local
         }
     }
 
@@ -78,13 +93,10 @@ class WorkoutRepositoryImpl(
 
         return try {
             val res = api.logSession(LogSessionRequest(planId, durationMin, setLogs.toDto()))
-            if (res.success) {
-                dao.markSessionSynced(sessionId)
-            }
+            if (res.success) dao.markSessionSynced(sessionId)
             true
         } catch (e: Exception) {
-            // Quedará isSynced = false para sincronización posterior
-            true
+            true // quedará isSynced = false para sincronización posterior
         }
     }
 
@@ -95,12 +107,12 @@ class WorkoutRepositoryImpl(
                 val setLogs: List<SetLogInput> = session.setLogsJson?.let {
                     gson.fromJson(it, Array<SetLogInput>::class.java).toList()
                 } ?: emptyList()
-                val res = api.logSession(LogSessionRequest(session.planId, session.durationMin, setLogs.toDto()))
-                if (res.success) {
-                    dao.markSessionSynced(session.id)
-                }
+                val res = api.logSession(
+                    LogSessionRequest(session.planId, session.durationMin, setLogs.toDto())
+                )
+                if (res.success) dao.markSessionSynced(session.id)
             } catch (e: Exception) {
-                // Falla red, intentarlo en la próxima ejecución
+                // Sin red, reintentar en la próxima ejecución
             }
         }
     }
@@ -111,11 +123,16 @@ class WorkoutRepositoryImpl(
         }
 }
 
-// Extension Functions para mapeo
+// ── Mappers ──────────────────────────────────────────────────────────────────
+
 fun WorkoutPlanEntity.toDomain(exercises: List<Exercise>) = WorkoutPlan(
-    id = id, name = name, description = description, level = level, goalType = goalType, exercises = exercises
+    id = id, name = name, description = description, level = level,
+    goalType = goalType, exercises = exercises
 )
+
 fun ExerciseEntity.toDomain() = Exercise(
     id = id, name = name, muscleGroup = muscleGroup, category = category,
-    sets = sets, reps = reps, restSeconds = restSeconds, instructions = instructions
+    sets = sets, reps = reps, restSeconds = restSeconds, instructions = instructions,
+    // Sprint C: deserializar URLs separadas por coma
+    imageUrls = imageUrlsStr.split(",").filter { it.isNotEmpty() }
 )

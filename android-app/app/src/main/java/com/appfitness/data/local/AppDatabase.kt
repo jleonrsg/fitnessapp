@@ -14,10 +14,9 @@ import androidx.room.RoomDatabase
         DailyLogEntity::class,
         TrackingEntryEntity::class
     ],
-    // v3 (Sprint 3): workout_sessions.setLogsJson + tracking_entries.photoTypesStr.
-    // En desarrollo usamos fallbackToDestructiveMigration (ver AppModule);
-    // antes de release habrá que escribir migraciones reales.
-    version = 3,
+    // v4 (Sprint C): ExerciseEntity añade imageUrlsStr.
+    // fallbackToDestructiveMigration activo hasta release (no hay datos reales que conservar).
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

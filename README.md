@@ -1,8 +1,8 @@
 # 🏋️ AppFitness
 
-Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos físicos**: volumen, definición o mantenimiento. Combina un banco de rutinas con registro de series reales, un banco de recetas adaptadas a tus macros y seguimiento de progreso con fotos y análisis IA.
+Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos físicos**: volumen, definición o mantenimiento. Combina un banco de rutinas estructuradas por días con registro de series reales e imágenes reales por ejercicio, un banco de recetas adaptadas a tus macros y seguimiento de progreso con fotos y análisis IA.
 
-> ✅ Sprints 0–4 completados. Ver `.agent/agent.md` para el estado detallado y `docs/GUIA_PRUEBAS_LOCAL.md` para probarlo en local.
+> ✅ Sprints 0–4 + Sprint A + Sprint B + Sprint C completados. Ver `.agent/agent.md` para el estado detallado y `docs/GUIA_PRUEBAS_LOCAL.md` para probarlo en local.
 
 ---
 
@@ -37,12 +37,13 @@ Aplicación móvil Android + Backend REST API para **alcanzar tus objetivos fís
 ## 📦 Módulos
 
 ### 1. 🏃 Entrenamiento
-- Planes por **objetivo** y **nivel**, con ejercicios por grupo muscular.
-- **Sesión activa** con tabla de series reales (reps × peso), tipos *Top Set / Back Off*, cronómetro y series añadibles.
-- **Catálogo de ~900 ejercicios** importado de fuentes abiertas (free-exercise-db + wger) con imágenes, instrucciones y atribución de licencia: `GET /api/exercises`.
+- Planes por **objetivo** y **nivel**, organizados en **días navegables** (Empujes/Tracciones/Piernas) con selector de día y navegación lateral entre ejercicios.
+- **Sesión activa** con tabla de series reales (reps × peso), tipos *Top Set / Back Off*, cronómetro, series añadibles, y selector de día integrado.
+- **Imágenes reales por ejercicio** (Sprint C): cada ejercicio del seed enlaza con su foto real del catálogo abierto, visible tanto en el detalle como en la sesión activa.
+- **Catálogo de ~2148 ejercicios** importado de fuentes abiertas (free-exercise-db + wger) con imágenes, instrucciones y atribución de licencia: `GET /api/exercises`.
 
 ### 2. 🥗 Nutrición
-- Banco de recetas con macros completos, filtrable por objetivo: `GET /api/nutrition/recipes?goal=`.
+- Banco de recetas con macros completos e **ingredientes con cantidades expandibles**, filtrable por objetivo: `GET /api/nutrition/recipes?goal=`.
 - Planes nutricionales generados con variedad (selección aleatoria entre las recetas del objetivo).
 - **Generador de recetas IA** ajustadas a los macros restantes (Claude + validación Zod): `POST /api/nutrition/recipes/generate`.
 - Buscador de alimentos sobre **Open Food Facts** (nombre o código de barras) desde la app.
@@ -68,13 +69,18 @@ cd backend
 npm install
 cp .env.example .env       # rellena DATABASE_URL y genera secretos JWT
 npm run prisma:migrate     # crea/actualiza el schema
-npm run prisma:seed        # 7 planes + 12 recetas base
+npm run import:exercises   # catálogo de ejercicios (free-exercise-db + wger) — antes del seed
+npm run prisma:seed        # 7 planes + 12 recetas base (resuelve imageUrls contra el catálogo)
 npm run prisma:seed:extra  # +12 recetas (Sprint 2)
-npm run import:exercises   # catálogo de ejercicios (free-exercise-db + wger)
 npm run dev                # http://localhost:3000
 ```
 
 `ANTHROPIC_API_KEY` es opcional: sin ella, el análisis de progreso usa reglas y el generador de recetas IA responde 503.
+
+> ⚠️ Si vas a re-ejecutar `prisma:seed` más de una vez en la misma BD, trunca antes para evitar planes duplicados:
+> ```sql
+> TRUNCATE "SetLog", "WorkoutSession", "Exercise", "WorkoutPlan" CASCADE;
+> ```
 
 ---
 
@@ -84,13 +90,13 @@ npm run dev                # http://localhost:3000
 ```
 POST /register   → Crear cuenta { token, refreshToken, user }
 POST /login      → Login { token, refreshToken, user }
-POST /refresh    → Renovar tokens
+POST /refresh     → Renovar tokens
 GET  /me [auth]  → Usuario actual
 ```
 
 ### Rutinas — `/api/workouts` *(auth)*
 ```
-GET  /?goal=SURPLUS&level=INTERMEDIATE → Planes con filtros (+ ejercicios)
+GET  /?goal=SURPLUS&level=INTERMEDIATE → Planes con filtros (+ ejercicios + imageUrls)
 GET  /:id                              → Detalle de plan
 POST /sessions                         → Registrar sesión (admite setLogs[]: series reales)
 GET  /sessions                         → Historial con series
@@ -106,7 +112,7 @@ GET /:id
 ```
 GET  /                       → Plan actual
 POST /                       → Generar plan (recetas del objetivo, con variedad)
-GET  /recipes?goal=DEFICIT   → Banco de recetas filtrable
+GET  /recipes?goal=DEFICIT   → Banco de recetas filtrable (con ingredientes)
 POST /recipes/generate       → Receta IA por macros restantes (requiere ANTHROPIC_API_KEY)
 POST /log                    → Registrar comida del día
 ```
@@ -129,11 +135,11 @@ GET  / → Historial de revisiones
 
 | Fuente | Uso | Licencia |
 |--------|-----|----------|
-| [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | ETL → catálogo de ejercicios con imágenes | Unlicense |
-| [wger](https://wger.de) | ETL → catálogo de ejercicios (multilingüe) | CC-BY-SA 4.0 |
+| [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | ETL → catálogo de ejercicios con imágenes (873 ejercicios) | Unlicense |
+| [wger](https://wger.de) | ETL → catálogo de ejercicios multilingüe (1725 ejercicios) | CC-BY-SA 4.0 |
 | [Open Food Facts](https://world.openfoodfacts.org) | Consulta en vivo desde la app (alimentos/barcode) | ODbL |
 
-El catálogo guarda `source`, `sourceId` y `license` por ejercicio para cumplir la atribución.
+El catálogo guarda `source`, `sourceId` y `license` por ejercicio para cumplir la atribución. Cada `Exercise` del seed referencia un `catalogSourceId` exacto para resolver sus `imageUrls` reales.
 
 ---
 
@@ -146,12 +152,15 @@ appfitnes/
 ├── docs/GUIA_PRUEBAS_LOCAL.md← Guía paso a paso para probar en local
 ├── backend/
 │   ├── prisma/
-│   │   ├── schema.prisma     ← Modelos (User, WorkoutPlan, SetLog, CheckIn, ExerciseCatalog…)
-│   │   ├── seed.ts           ← Seed base (7 planes + 12 recetas)
+│   │   ├── schema.prisma     ← Modelos (User, WorkoutPlan, Exercise+imageUrls, SetLog, CheckIn, ExerciseCatalog…)
+│   │   ├── seed.ts           ← Seed base (7 planes + 12 recetas) + resolveImages()
 │   │   └── seed-extra-recipes.ts
 │   ├── scripts/import-exercises.ts ← ETL de ejercicios
 │   └── src/{index.ts, controllers/, routes/, schemas/, middleware/, integrations/, lib/, config/, utils/}
 └── android-app/app/src/main/ ← Kotlin · Compose · Hilt · Room · Retrofit
+    └── java/com/appfitness/
+        ├── domain/model/WorkoutDay.kt    ← Sprint A: agrupación de ejercicios en días
+        └── presentation/screens/activities/ ← WorkoutDetailScreen, ActiveWorkoutScreen, ActivitiesScreen
 ```
 
 ---
@@ -161,3 +170,10 @@ appfitnes/
 - **Backend**: Node.js · Express · TypeScript · Prisma · PostgreSQL · Zod · JWT (access+refresh) · Winston · express-rate-limit
 - **IA**: Anthropic API (claude-haiku-4-5) con salidas validadas por Zod y fallback a reglas
 - **Android**: Kotlin · Jetpack Compose · Hilt · Room · Retrofit · Coil · Health Connect · EncryptedSharedPreferences
+
+---
+
+## 🗺️ Próximos pasos
+
+- **Sprint D (siguiente)** — Rediseño visual oscuro tipo MRQ: fondo oscuro, cards más elaboradas, tipografía más grande.
+- Deuda técnica antes de release: migraciones Room reales (v1→v4), `BASE_URL` a `BuildConfig`, integración S3 real, escáner de barcode con ML Kit, completar imágenes para los 4 ejercicios sin equivalente exacto en el catálogo. Detalle completo en `.agent/agent.md`.

@@ -5,7 +5,6 @@ data class WorkoutPlan(
     val name: String,
     val description: String?,
     val level: String,
-    // Renombrado de `category` a `goalType` (DEFICIT | SURPLUS | MAINTENANCE)
     val goalType: String,
     val exercises: List<Exercise>
 )
@@ -18,7 +17,9 @@ data class Exercise(
     val sets: Int,
     val reps: String,
     val restSeconds: Int,
-    val instructions: String?
+    val instructions: String?,
+    // Sprint C: imágenes del ejercicio procedentes de ExerciseCatalog
+    val imageUrls: List<String> = emptyList()
 )
 
 data class WorkoutSession(
@@ -35,6 +36,6 @@ data class SetLogInput(
     val setNumber: Int,
     val reps: Int,
     val weightKg: Float,
-    val setType: String = "NORMAL", // NORMAL | TOP_SET | BACK_OFF
+    val setType: String = "NORMAL",
     val completed: Boolean = true
 )

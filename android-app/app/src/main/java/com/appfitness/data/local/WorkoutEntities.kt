@@ -23,7 +23,9 @@ data class ExerciseEntity(
     val sets: Int,
     val reps: String,
     val restSeconds: Int,
-    val instructions: String?
+    val instructions: String?,
+    // Sprint C: URLs de imágenes separadas por coma
+    val imageUrlsStr: String = ""
 )
 
 @Entity(tableName = "workout_sessions")
@@ -32,6 +34,6 @@ data class WorkoutSessionEntity(
     val planId: String,
     val date: Long,
     val durationMin: Int,
-    val setLogsJson: String? = null, // Sprint 3: series serializadas para sync offline
+    val setLogsJson: String? = null,
     val isSynced: Boolean = false
 )

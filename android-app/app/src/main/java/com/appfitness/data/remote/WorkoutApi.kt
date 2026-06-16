@@ -49,17 +49,18 @@ data class ExerciseDto(
     val sets: Int,
     val reps: String,
     val restSeconds: Int,
-    val instructions: String?
+    val instructions: String?,
+    // Sprint C: imágenes del ejercicio
+    val imageUrls: List<String> = emptyList()
 )
 
-// Sprint 3: serie real registrada durante la sesión (tabla reps × peso)
 data class SetLogDto(
     val exerciseId: String,
     val exerciseName: String,
     val setNumber: Int,
     val reps: Int,
     val weightKg: Float,
-    val setType: String, // NORMAL | TOP_SET | BACK_OFF
+    val setType: String,
     val completed: Boolean = true
 )
 

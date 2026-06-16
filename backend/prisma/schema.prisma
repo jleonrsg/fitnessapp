@@ -7,10 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// -----------------------------------------------------------------------------
-// USUARIOS Y AUTENTICACIÓN
-// -----------------------------------------------------------------------------
-
 model User {
   id               String            @id @default(uuid())
   email            String            @unique
@@ -23,7 +19,6 @@ model User {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
-  // Relaciones
   workoutSessions  WorkoutSession[]
   nutritionPlans   NutritionPlan[]
   dailyLogs        DailyLog[]
@@ -36,10 +31,6 @@ enum GoalType {
   SURPLUS
   MAINTENANCE
 }
-
-// -----------------------------------------------------------------------------
-// MÓDULO 1: ACTIVIDADES
-// -----------------------------------------------------------------------------
 
 model WorkoutPlan {
   id          String   @id @default(uuid())
@@ -61,53 +52,56 @@ enum Level {
 }
 
 model Exercise {
-  id           String      @id @default(uuid())
-  workoutPlanId String
-  name         String
-  muscleGroup  String
-  category     WorkoutCategory
-  sets         Int
-  reps         String      // Ej: "10-12"
-  restSeconds  Int
-  instructions String?
-  videoUrl     String?     // Preparado para futuro
+  id              String          @id @default(uuid())
+  workoutPlanId   String
+  name            String
+  muscleGroup     String
+  category        WorkoutCategory
+  sets            Int
+  reps            String
+  restSeconds     Int
+  instructions    String?
+  videoUrl        String?
+  // Sprint C: referencia directa al catalogo importado (sourceId de free-exercise-db)
+  catalogSourceId String?
+  // imageUrls se resuelve en el controller via JOIN con ExerciseCatalog
+  imageUrls       String[]        @default([])
 
-  workoutPlan  WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
-  setLogs      SetLog[]
+  workoutPlan     WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  setLogs         SetLog[]
 }
 
 enum WorkoutCategory {
-  PUSH      // Empujes
-  PULL      // Tracciones
-  LEGS      // Pierna
-  SHOULDERS // Hombro
-  ARMS      // Brazo
+  PUSH
+  PULL
+  LEGS
+  SHOULDERS
+  ARMS
 }
 
 model WorkoutSession {
-  id         String   @id @default(uuid())
-  userId     String
-  planId     String
-  date       DateTime @default(now())
+  id          String   @id @default(uuid())
+  userId      String
+  planId      String
+  date        DateTime @default(now())
   durationMin Int
 
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan       WorkoutPlan @relation(fields: [planId], references: [id])
-  setLogs    SetLog[]
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan        WorkoutPlan @relation(fields: [planId], references: [id])
+  setLogs     SetLog[]
 }
 
-// ── Sprint 3: registro de series reales (pantalla "Día 1 - Empujes" de la app de referencia)
 enum SetType {
   NORMAL
-  TOP_SET   // 1ª serie más pesada
-  BACK_OFF  // series de descarga
+  TOP_SET
+  BACK_OFF
 }
 
 model SetLog {
   id           String   @id @default(uuid())
   sessionId    String
   exerciseId   String
-  exerciseName String   // denormalizado para mostrar histórico aunque cambie el plan
+  exerciseName String
   setNumber    Int
   reps         Int
   weightKg     Float
@@ -120,7 +114,6 @@ model SetLog {
   @@index([sessionId])
 }
 
-// ── Sprint 2: catálogo de ejercicios independiente de los planes (banco importado)
 model ExerciseCatalog {
   id               String          @id @default(uuid())
   name             String
@@ -129,23 +122,20 @@ model ExerciseCatalog {
   secondaryMuscles String[]
   equipment        String?
   level            Level           @default(BEGINNER)
-  mechanic         String?         // compound | isolation
+  mechanic         String?
   instructions     String?
   imageUrls        String[]
   videoUrl         String?
-  source           String          // 'free-exercise-db' | 'wger' | 'custom'
-  sourceId         String          // id en la fuente original (idempotencia)
-  license          String?         // atribución CC
+  source           String
+  sourceId         String
+  license          String?
 
   @@unique([source, sourceId])
   @@index([category])
   @@index([primaryMuscle])
   @@index([level])
+  @@index([sourceId])
 }
-
-// -----------------------------------------------------------------------------
-// MÓDULO 2: NUTRICIÓN
-// -----------------------------------------------------------------------------
 
 model NutritionPlan {
   id          String   @id @default(uuid())
@@ -183,62 +173,57 @@ model Recipe {
   id           String   @id @default(uuid())
   name         String
   goalType     GoalType @default(MAINTENANCE)
-  ingredients  String[] // Array de ingredientes
+  ingredients  String[]
   instructions String
   prepTimeMin  Int
   calories     Float
   protein      Float
   carbs        Float
   fats         Float
-  source       String   @default("seed") // 'seed' | 'ai-generated'
+  source       String   @default("seed")
 
   meals        Meal[]
 }
 
 model DailyLog {
-  id            String   @id @default(uuid())
-  userId        String
-  date          DateTime @default(now()) @db.Date
-  mealsCompleted String[] // IDs de Meals completadas (simplificado)
-  totalCalories Float    @default(0)
+  id             String   @id @default(uuid())
+  userId         String
+  date           DateTime @default(now()) @db.Date
+  mealsCompleted String[]
+  totalCalories  Float    @default(0)
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
 }
-
-// -----------------------------------------------------------------------------
-// MÓDULO 3: SEGUIMIENTO
-// -----------------------------------------------------------------------------
 
 model TrackingEntry {
   id           String   @id @default(uuid())
   userId       String
   date         DateTime @default(now())
   weightKg     Float
-  photoUrls    String[] // Array de URLs (S3) — se mantiene por compatibilidad
-  photosMeta   Json?    // Sprint 3: [{ url, type: FRONT|BACK|SIDE|OTHER }] para el comparador
-  measurements Json?    // { waist: 80, hips: 90, chest: 100, arms: 35, legs: 60 }
+  photoUrls    String[]
+  photosMeta   Json?
+  measurements Json?
   note         String?
-  aiAnalysis   Json?    // { feedback, progressScore, recommendations }
+  aiAnalysis   Json?
   createdAt    DateTime @default(now())
 
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-// ── Sprint 3: check-ins periódicos (formulario "Revisión" de la app de referencia)
 model CheckIn {
   id              String   @id @default(uuid())
   userId          String
   date            DateTime @default(now())
-  trainingScore   Int      // 1-10 cumplimiento entrenamiento
+  trainingScore   Int
   trainingNotes   String?
-  nutritionScore  Int      // 1-10 cumplimiento alimentación
+  nutritionScore  Int
   nutritionNotes  String?
   fastingWeightKg Float?
   avgDailySteps   Int?
-  sleepQuality    Int?     // 1-5
-  photos          Json?    // { front, back, side } URLs S3 (opcional)
+  sleepQuality    Int?
+  photos          Json?
 
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

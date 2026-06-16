@@ -1,40 +1,45 @@
 package com.appfitness.presentation.screens.activities
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.appfitness.domain.model.Exercise
 import com.appfitness.domain.model.SetLogInput
+import com.appfitness.domain.model.WorkoutDay
+import com.appfitness.domain.model.groupIntoDays
 import kotlinx.coroutines.delay
 
-/** Estado editable de una serie en la tabla (reps × peso, como la app de referencia) */
+/** Estado editable de una serie en la tabla (reps x peso) */
 data class EditableSet(
     val setNumber: Int,
     val reps: String = "",
     val weight: String = "",
-    val setType: String = "NORMAL", // NORMAL | TOP_SET | BACK_OFF
+    val setType: String = "NORMAL",
     val done: Boolean = false
 )
 
-/**
- * Sprint 3: pantalla de sesión activa. Por cada ejercicio del plan muestra
- * la tabla de series (# / repeticiones / peso) con check de completada,
- * añadir/eliminar serie y cronómetro de la sesión.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveWorkoutScreen(
@@ -47,29 +52,32 @@ fun ActiveWorkoutScreen(
     val sessionSaved by viewModel.sessionSaved.collectAsState()
     val plan = plans.find { it.id == planId }
 
-    // Cronómetro de sesión
+    // Cronometro
     var elapsedSeconds by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) { delay(1000); elapsedSeconds++ }
-    }
+    LaunchedEffect(Unit) { while (true) { delay(1000); elapsedSeconds++ } }
 
-    // Series editables por ejercicio. La primera serie se marca TOP_SET y el resto BACK_OFF
-    // siguiendo el patrón TS/BO de la app de referencia.
+    // Dias agrupados por categoria (Sprint A)
+    val days = remember(plan?.id) { plan?.exercises?.groupIntoDays() ?: emptyList() }
+    var selectedDayIndex by remember { mutableIntStateOf(0) }
+    val currentDay: WorkoutDay? = days.getOrNull(selectedDayIndex)
+    val activeExercises: List<Exercise> = currentDay?.exercises ?: plan?.exercises ?: emptyList()
+
+    // Series editables para todos los ejercicios del plan
     val setsByExercise = remember(plan?.id) {
         mutableStateMapOf<String, List<EditableSet>>().apply {
             plan?.exercises?.forEach { ex ->
                 this[ex.id] = List(ex.sets) { i ->
-                    EditableSet(setNumber = i + 1, setType = if (i == 0) "TOP_SET" else "BACK_OFF")
+                    EditableSet(
+                        setNumber = i + 1,
+                        setType = if (i == 0) "TOP_SET" else "BACK_OFF"
+                    )
                 }
             }
         }
     }
 
     LaunchedEffect(sessionSaved) {
-        if (sessionSaved) {
-            viewModel.resetSessionSaved()
-            onFinish()
-        }
+        if (sessionSaved) { viewModel.resetSessionSaved(); onFinish() }
     }
 
     if (plan == null) {
@@ -79,44 +87,87 @@ fun ActiveWorkoutScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(plan.name) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
-                    }
-                },
-                actions = {
-                    val min = elapsedSeconds / 60
-                    val sec = elapsedSeconds % 60
-                    Text(
-                        text = "%02d:%02d".format(min, sec),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(end = 16.dp)
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = plan.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            val min = elapsedSeconds / 60
+                            val sec = elapsedSeconds % 60
+                            Text(
+                                text = "%02d:%02d".format(min, sec),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBackClick) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
-            )
+
+                // Sub-selector de dia (Sprint A)
+                if (days.size > 1) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(days) { index, day ->
+                                val isSelected = index == selectedDayIndex
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { selectedDayIndex = index },
+                                    label = {
+                                        Text(
+                                            text = day.dayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
         bottomBar = {
             Button(
                 onClick = {
                     val logs = mutableListOf<SetLogInput>()
-                    plan.exercises.forEach { ex ->
+                    activeExercises.forEach { ex ->
                         setsByExercise[ex.id]?.forEach { s ->
                             val reps = s.reps.toIntOrNull()
                             val weight = s.weight.toFloatOrNull()
                             if (reps != null && weight != null) {
                                 logs.add(
                                     SetLogInput(
-                                        exerciseId = ex.id, exerciseName = ex.name,
-                                        setNumber = s.setNumber, reps = reps, weightKg = weight,
-                                        setType = s.setType, completed = s.done
+                                        exerciseId   = ex.id,
+                                        exerciseName = ex.name,
+                                        setNumber    = s.setNumber,
+                                        reps         = reps,
+                                        weightKg     = weight,
+                                        setType      = s.setType,
+                                        completed    = s.done
                                     )
                                 )
                             }
@@ -129,10 +180,18 @@ fun ActiveWorkoutScreen(
                     .padding(16.dp)
                     .height(52.dp)
             ) {
-                Text("Finalizar sesión")
+                Text("Finalizar sesion - ${currentDay?.dayName ?: "Completa"}")
             }
         }
     ) { padding ->
+        if (activeExercises.isEmpty()) {
+            Box(
+                Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center
+            ) { Text("No hay ejercicios en este dia.") }
+            return@Scaffold
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -141,10 +200,10 @@ fun ActiveWorkoutScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
-            items(plan.exercises) { exercise ->
+            items(activeExercises) { exercise ->
                 ExerciseSetCard(
-                    exercise = exercise,
-                    sets = setsByExercise[exercise.id] ?: emptyList(),
+                    exercise     = exercise,
+                    sets         = setsByExercise[exercise.id] ?: emptyList(),
                     onSetsChange = { setsByExercise[exercise.id] = it }
                 )
             }
@@ -163,12 +222,31 @@ fun ExerciseSetCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(exercise.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "Objetivo: ${exercise.sets} series × ${exercise.reps} · descanso ${exercise.restSeconds}s",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            // Cabecera con thumbnail (Sprint C)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ExerciseSmallThumbnail(
+                    imageUrls = exercise.imageUrls,
+                    name = exercise.name
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        exercise.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Sets: ${exercise.sets}  -  Reps: ${exercise.reps}  -  ${exercise.restSeconds}s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
 
             // Cabecera de la tabla
@@ -187,11 +265,17 @@ fun ExerciseSetCard(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${set.setNumber}.", Modifier.width(28.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${set.setNumber}.",
+                        Modifier.width(28.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     OutlinedTextField(
                         value = set.reps,
                         onValueChange = { v ->
-                            onSetsChange(sets.toMutableList().also { it[index] = set.copy(reps = v.filter(Char::isDigit)) })
+                            onSetsChange(sets.toMutableList().also {
+                                it[index] = set.copy(reps = v.filter(Char::isDigit))
+                            })
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -200,7 +284,9 @@ fun ExerciseSetCard(
                     OutlinedTextField(
                         value = set.weight,
                         onValueChange = { v ->
-                            onSetsChange(sets.toMutableList().also { it[index] = set.copy(weight = v) })
+                            onSetsChange(sets.toMutableList().also {
+                                it[index] = set.copy(weight = v)
+                            })
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -209,29 +295,37 @@ fun ExerciseSetCard(
                     IconToggleButton(
                         checked = set.done,
                         onCheckedChange = { checked ->
-                            onSetsChange(sets.toMutableList().also { it[index] = set.copy(done = checked) })
+                            onSetsChange(sets.toMutableList().also {
+                                it[index] = set.copy(done = checked)
+                            })
                         }
                     ) {
                         Icon(
                             Icons.Default.Check,
                             contentDescription = "Serie completada",
-                            tint = if (set.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            tint = if (set.done) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline
                         )
                     }
                 }
+
                 AssistChip(
                     onClick = {
                         val next = when (set.setType) {
-                            "TOP_SET" -> "BACK_OFF"; "BACK_OFF" -> "NORMAL"; else -> "TOP_SET"
+                            "TOP_SET"  -> "BACK_OFF"
+                            "BACK_OFF" -> "NORMAL"
+                            else       -> "TOP_SET"
                         }
-                        onSetsChange(sets.toMutableList().also { it[index] = set.copy(setType = next) })
+                        onSetsChange(sets.toMutableList().also {
+                            it[index] = set.copy(setType = next)
+                        })
                     },
                     label = {
                         Text(
                             when (set.setType) {
-                                "TOP_SET" -> "TS · Top Set"
-                                "BACK_OFF" -> "BO · Back Off"
-                                else -> "Normal"
+                                "TOP_SET"  -> "TS - Top Set"
+                                "BACK_OFF" -> "BO - Back Off"
+                                else       -> "Normal"
                             },
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -246,15 +340,47 @@ fun ExerciseSetCard(
                     enabled = sets.size > 1
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp)); Text("Quitar serie")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Quitar serie")
                 }
                 TextButton(onClick = {
                     onSetsChange(sets + EditableSet(setNumber = sets.size + 1, setType = "BACK_OFF"))
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp)); Text("Añadir serie")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Anadir serie")
                 }
             }
+        }
+    }
+}
+
+/**
+ * Sprint C: thumbnail pequeño (64x64) para la cabecera de ExerciseSetCard.
+ */
+@Composable
+private fun ExerciseSmallThumbnail(imageUrls: List<String>, name: String) {
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageUrls.isNotEmpty()) {
+            AsyncImage(
+                model = imageUrls.first(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                Icons.Default.FitnessCenter,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
