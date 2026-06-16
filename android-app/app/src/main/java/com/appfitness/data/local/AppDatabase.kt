@@ -12,11 +12,12 @@ import androidx.room.RoomDatabase
         MealEntity::class,
         RecipeEntity::class,
         DailyLogEntity::class,
+        DailyMealSelectionEntity::class,
         TrackingEntryEntity::class
     ],
-    // v4 (Sprint C): ExerciseEntity añade imageUrlsStr.
-    // fallbackToDestructiveMigration activo hasta release (no hay datos reales que conservar).
-    version = 4,
+    // v5 (Sprint E): DailyMealSelectionEntity + mealType/goalType en RecipeEntity.
+    // fallbackToDestructiveMigration activo hasta release.
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

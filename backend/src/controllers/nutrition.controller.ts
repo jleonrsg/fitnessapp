@@ -1,5 +1,5 @@
 import { Response, NextFunction } from 'express';
-import { GoalType } from '@prisma/client';
+import { GoalType, MealType, Recipe } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { generateRecipeWithClaude } from '../integrations/anthropic.service';
@@ -32,22 +32,25 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
 
     const { calorieGoal, goalType } = req.body;
 
-    const recipes = await prisma.recipe.findMany({ where: { goalType: goalType as GoalType } });
+    // Sprint E: una receta aleatoria por tipo de comida → plan coherente
+    const mealSlots = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'] as const;
+    const pickedMeals: { type: typeof mealSlots[number]; recipe: Recipe }[] = [];
 
-    if (recipes.length < 4) {
+    for (const slot of mealSlots) {
+      const candidates = await prisma.recipe.findMany({
+        where: { goalType: goalType as GoalType, mealType: slot as MealType }
+      });
+      if (candidates.length === 0) continue;
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      pickedMeals.push({ type: slot, recipe: chosen });
+    }
+
+    if (pickedMeals.length < 2) {
       return res.status(400).json({
         success: false,
-        message: `No hay suficientes recetas para el objetivo "${goalType}". Se necesitan al menos 4.`
+        message: `No hay suficientes recetas para el objetivo "${goalType}". Ejecuta el seed primero.`
       });
     }
-
-    // Barajar (Fisher–Yates) y tomar 4 para que cada plan sea distinto
-    for (let i = recipes.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [recipes[i], recipes[j]] = [recipes[j], recipes[i]];
-    }
-    const picked = recipes.slice(0, 4);
-    const types = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'] as const;
 
     const newPlan = await prisma.nutritionPlan.create({
       data: {
@@ -55,8 +58,8 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
         calorieGoal,
         goalType: goalType as GoalType,
         meals: {
-          create: picked.map((r, i) => ({
-            type: types[i],
+          create: pickedMeals.map(({ type, recipe: r }) => ({
+            type,
             recipeId: r.id,
             calories: r.calories,
             protein: r.protein,
@@ -74,11 +77,13 @@ export const generateNutritionPlan = async (req: AuthRequest, res: Response, nex
   }
 };
 
-// Sprint 2: GET /api/nutrition/recipes?goal= — banco de recetas filtrable
+// Sprint E: GET /api/nutrition/recipes?goal=&mealType= — banco de recetas filtrable por objetivo y tipo de comida
 export const getRecipes = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { goal } = req.query;
-    const where = goal ? { goalType: goal as GoalType } : {};
+    const { goal, mealType } = req.query;
+    const where: { goalType?: GoalType; mealType?: MealType } = {};
+    if (goal) where.goalType = goal as GoalType;
+    if (mealType) where.mealType = mealType as MealType;
     const recipes = await prisma.recipe.findMany({ where, orderBy: { name: 'asc' } });
     res.status(200).json({ success: true, count: recipes.length, data: recipes });
   } catch (error) {
@@ -92,7 +97,7 @@ export const generateAiRecipe = async (req: AuthRequest, res: Response, next: Ne
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'No autorizado' });
 
-    const { goalType, targetCalories, targetProtein, targetCarbs, targetFats, preferences } = req.body;
+    const { goalType, mealType, targetCalories, targetProtein, targetCarbs, targetFats, preferences } = req.body;
 
     const aiRecipe = await generateRecipeWithClaude({
       goalType, targetCalories, targetProtein, targetCarbs, targetFats, preferences
@@ -102,6 +107,7 @@ export const generateAiRecipe = async (req: AuthRequest, res: Response, next: Ne
       data: {
         name: aiRecipe.name,
         goalType: goalType as GoalType,
+        mealType: (mealType as MealType) ?? MealType.LUNCH,
         ingredients: aiRecipe.ingredients,
         instructions: aiRecipe.instructions,
         prepTimeMin: aiRecipe.prepTimeMin,

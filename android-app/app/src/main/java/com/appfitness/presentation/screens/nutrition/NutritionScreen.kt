@@ -7,10 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.appfitness.domain.model.Meal
+import com.appfitness.domain.model.DailyMealSelection
+import com.appfitness.domain.model.RecipeBankItem
+
+private val MEAL_TYPES = listOf("BREAKFAST", "LUNCH", "SNACK", "DINNER")
+private val MEAL_LABELS = mapOf(
+    "BREAKFAST" to "Desayuno",
+    "LUNCH"     to "Comida",
+    "SNACK"     to "Snack",
+    "DINNER"    to "Cena"
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,9 +37,15 @@ fun NutritionScreen(
     onNavigateToFoodSearch: () -> Unit,
     viewModel: NutritionViewModel = hiltViewModel()
 ) {
-    val plan = viewModel.plan.collectAsState()
-    val dailyLog = viewModel.dailyLog.collectAsState()
-    val isLoading = viewModel.isLoading.collectAsState()
+    val recipeBank     by viewModel.recipeBank.collectAsState()
+    val dailySelections by viewModel.dailySelections.collectAsState()
+    val selectedIds    by viewModel.selectedRecipeIds.collectAsState()
+    val totals         by viewModel.dailyTotals.collectAsState()
+    val isLoading      by viewModel.isLoadingBank.collectAsState()
+
+    // Qué sección de banco está abierta en el BottomSheet
+    var activeMealType by remember { mutableStateOf<String?>(null) }
+    val sheetState     = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     Scaffold(
         topBar = {
@@ -48,73 +64,151 @@ fun NutritionScreen(
             )
         }
     ) { padding ->
-        val currentPlan = plan.value
-        if (currentPlan == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (isLoading.value) {
-                    CircularProgressIndicator()
-                } else {
-                    Button(onClick = { viewModel.generatePlan(2000, "DEFICIT") }) {
-                        Text("Generar Plan de Ejemplo (2000 kcal)")
-                    }
+
+        // ── BottomSheet con recetas del banco ───────────────────────────────
+        activeMealType?.let { mealType ->
+            ModalBottomSheet(
+                onDismissRequest = { activeMealType = null },
+                sheetState = sheetState,
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                RecipeBankSheet(
+                    mealTypeLabel = MEAL_LABELS[mealType] ?: mealType,
+                    recipes       = recipeBank[mealType] ?: emptyList(),
+                    selectedIds   = selectedIds,
+                    isLoading     = isLoading,
+                    onToggle      = { viewModel.toggleSelection(it) }
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            // ── Resumen calórico del día ─────────────────────────────────
+            item {
+                DailySummaryCard(totals = totals)
+            }
+
+            // ── Secciones por tipo de comida ─────────────────────────────
+            MEAL_TYPES.forEach { mealType ->
+                val sectionSelections = dailySelections.filter { it.mealType == mealType }
+                item {
+                    MealTypeSection(
+                        mealType   = mealType,
+                        label      = MEAL_LABELS[mealType] ?: mealType,
+                        selections = sectionSelections,
+                        recipeCount = recipeBank[mealType]?.size ?: 0,
+                        onBrowse   = { activeMealType = mealType },
+                        onRemove   = { viewModel.toggleSelection(it.toRecipeBankItem()) }
+                    )
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(16.dp)
+        }
+    }
+}
+
+// ── Resumen calórico ─────────────────────────────────────────────────────────
+
+@Composable
+private fun DailySummaryCard(totals: DailyTotals) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "Ingesta de hoy",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "${totals.calories.toInt()} kcal",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Progreso diario — denominador = suma real de comidas del plan
-                val consumed = dailyLog.value?.totalCalories ?: 0f
-                val goal = currentPlan.meals.sumOf { it.calories.toDouble() }.toFloat()
-                    .takeIf { it > 0f } ?: currentPlan.calorieGoal.toFloat()
-                val progress = consumed / goal
+                MacroChip(label = "Proteína", value = "${totals.protein.toInt()}g")
+                MacroChip(label = "Carbos",   value = "${totals.carbs.toInt()}g")
+                MacroChip(label = "Grasas",   value = "${totals.fats.toInt()}g")
+            }
+        }
+    }
+}
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "Progreso Calórico",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(12.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${consumed.toInt()} / ${goal.toInt()} kcal",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                    }
+@Composable
+private fun MacroChip(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+// ── Sección por tipo de comida ───────────────────────────────────────────────
+
+@Composable
+private fun MealTypeSection(
+    mealType: String,
+    label: String,
+    selections: List<DailyMealSelection>,
+    recipeCount: Int,
+    onBrowse: () -> Unit,
+    onRemove: (DailyMealSelection) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            // Cabecera de sección
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (recipeCount > 0) "$recipeCount recetas disponibles"
+                        else "Sin recetas offline — conecta para cargar",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                FilledTonalButton(
+                    onClick = onBrowse,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Añadir", style = MaterialTheme.typography.labelMedium)
+                }
+            }
 
-                Text(
-                    "Tus Comidas de Hoy",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val mealsCompleted = dailyLog.value?.mealsCompletedIds ?: emptyList()
-                    items(currentPlan.meals) { meal ->
-                        val isEaten = mealsCompleted.contains(meal.id)
-                        MealCard(
-                            meal = meal,
-                            isEaten = isEaten,
-                            onToggle = { viewModel.toggleMeal(meal.id, meal.calories) }
-                        )
-                    }
+            // Recetas seleccionadas para este tipo
+            if (selections.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                selections.forEach { selection ->
+                    SelectionRow(selection = selection, onRemove = { onRemove(selection) })
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -122,81 +216,154 @@ fun NutritionScreen(
 }
 
 @Composable
-fun MealCard(meal: Meal, isEaten: Boolean, onToggle: () -> Unit) {
-    // Estado de expansión para mostrar ingredientes e instrucciones
+private fun SelectionRow(selection: DailyMealSelection, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                selection.recipeName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "${selection.calories.toInt()} kcal · P: ${selection.protein.toInt()}g · C: ${selection.carbs.toInt()}g · G: ${selection.fats.toInt()}g",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                Icons.Default.CheckCircle,
+                contentDescription = "Quitar receta",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+// ── BottomSheet del banco de recetas ────────────────────────────────────────
+
+@Composable
+private fun RecipeBankSheet(
+    mealTypeLabel: String,
+    recipes: List<RecipeBankItem>,
+    selectedIds: Set<String>,
+    isLoading: Boolean,
+    onToggle: (RecipeBankItem) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Text(
+            "Banco · $mealTypeLabel",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+
+        if (isLoading) {
+            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (recipes.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "Sin recetas disponibles offline.\nConecta al servidor para cargar el banco.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                items(recipes, key = { it.id }) { recipe ->
+                    val isSelected = selectedIds.contains(recipe.id)
+                    RecipeBankCard(
+                        recipe     = recipe,
+                        isSelected = isSelected,
+                        onToggle   = { onToggle(recipe) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeBankCard(
+    recipe: RecipeBankItem,
+    isSelected: Boolean,
+    onToggle: () -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
-    val hasDetails = !meal.recipe?.ingredients.isNullOrEmpty() ||
-                     meal.recipe?.instructions?.isNotBlank() == true
+    val hasDetails = recipe.ingredients.isNotEmpty() || recipe.instructions.isNotBlank()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (isEaten) MaterialTheme.colorScheme.surfaceVariant
-                             else MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                             else MaterialTheme.colorScheme.surfaceVariant
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isEaten) 1.dp else 4.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 0.dp else 2.dp)
     ) {
         Column {
-            // ── Fila principal (siempre visible)
             Row(
                 modifier = Modifier
-                    .padding(16.dp)
+                    .padding(12.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = meal.type,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = meal.recipe?.name ?: "Receta",
-                        style = MaterialTheme.typography.titleMedium,
+                        recipe.name,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${meal.calories.toInt()} kcal · ${meal.recipe?.prepTimeMin ?: 0} min",
-                        style = MaterialTheme.typography.bodyMedium
+                        "${recipe.calories.toInt()} kcal · ${recipe.prepTimeMin} min",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "P: ${meal.protein}g | C: ${meal.carbs}g | G: ${meal.fats}g",
+                        "P: ${recipe.protein.toInt()}g · C: ${recipe.carbs.toInt()}g · G: ${recipe.fats.toInt()}g",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Botón expandir (solo si hay detalles)
                     if (hasDetails) {
-                        IconButton(
-                            onClick = { expanded = !expanded }
-                        ) {
+                        IconButton(onClick = { expanded = !expanded }) {
                             Icon(
                                 imageVector = if (expanded) Icons.Default.KeyboardArrowUp
                                               else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Ocultar detalles" else "Ver ingredientes",
+                                contentDescription = if (expanded) "Ocultar detalles" else "Ver detalles",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
-                    // Botón toggle comida (siempre habilitado para poder desmarcar)
                     IconButton(onClick = onToggle) {
                         Icon(
-                            imageVector = if (isEaten) Icons.Default.CheckCircle
-                                          else Icons.Default.AddCircle,
-                            contentDescription = if (isEaten) "Desmarcar comida" else "Marcar comida",
-                            tint = if (isEaten) MaterialTheme.colorScheme.primary
+                            imageVector = if (isSelected) Icons.Default.CheckCircle
+                                          else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = if (isSelected) "Quitar del registro" else "Añadir al registro",
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary
                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
             }
 
-            // ── Panel expandible: ingredientes + instrucciones
             AnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically(),
@@ -205,57 +372,39 @@ fun MealCard(meal: Meal, isEaten: Boolean, onToggle: () -> Unit) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 ) {
-                    HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp))
+                    HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
 
-                    // Ingredientes
-                    val ingredients = meal.recipe?.ingredients ?: emptyList()
-                    if (ingredients.isNotEmpty()) {
+                    if (recipe.ingredients.isNotEmpty()) {
                         Text(
                             "Ingredientes",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Spacer(Modifier.height(6.dp))
-                        ingredients.forEach { ingredient ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    "·  ",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    ingredient,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                        Spacer(Modifier.height(4.dp))
+                        recipe.ingredients.forEach { ingredient ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text("·  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(ingredient, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
 
-                    // Instrucciones
-                    val instructions = meal.recipe?.instructions ?: ""
-                    if (instructions.isNotBlank()) {
+                    if (recipe.instructions.isNotBlank()) {
                         Text(
                             "Preparación",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            instructions,
+                            recipe.instructions,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -263,3 +412,17 @@ fun MealCard(meal: Meal, isEaten: Boolean, onToggle: () -> Unit) {
         }
     }
 }
+
+// Convierte DailyMealSelection → RecipeBankItem para poder pasarlo al toggle
+private fun DailyMealSelection.toRecipeBankItem() = RecipeBankItem(
+    id           = recipeId,
+    name         = recipeName,
+    mealType     = mealType,
+    goalType     = "",
+    calories     = calories,
+    protein      = protein,
+    carbs        = carbs,
+    fats         = fats,
+    prepTimeMin  = 0,
+    instructions = ""
+)

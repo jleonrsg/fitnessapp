@@ -2,77 +2,82 @@ package com.appfitness.presentation.screens.nutrition
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.appfitness.domain.model.DailyLog
-import com.appfitness.domain.model.NutritionPlan
-import com.appfitness.domain.usecase.GenerateNutritionPlanUseCase
-import com.appfitness.domain.usecase.GetDailyNutritionLogUseCase
-import com.appfitness.domain.usecase.GetNutritionPlanUseCase
-import com.appfitness.domain.usecase.LogMealUseCase
-import com.appfitness.domain.usecase.UnlogMealUseCase
+import com.appfitness.domain.model.DailyMealSelection
+import com.appfitness.domain.model.RecipeBankItem
+import com.appfitness.domain.usecase.GetDailySelectionsUseCase
+import com.appfitness.domain.usecase.GetRecipesBankUseCase
+import com.appfitness.domain.usecase.ToggleMealSelectionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class NutritionViewModel @Inject constructor(
-    private val getNutritionPlanUseCase: GetNutritionPlanUseCase,
-    private val generateNutritionPlanUseCase: GenerateNutritionPlanUseCase,
-    private val getDailyNutritionLogUseCase: GetDailyNutritionLogUseCase,
-    private val logMealUseCase: LogMealUseCase,
-    private val unlogMealUseCase: UnlogMealUseCase
+    private val getRecipesBankUseCase: GetRecipesBankUseCase,
+    private val getDailySelectionsUseCase: GetDailySelectionsUseCase,
+    private val toggleMealSelectionUseCase: ToggleMealSelectionUseCase
 ) : ViewModel() {
 
-    private val _plan = MutableStateFlow<NutritionPlan?>(null)
-    val plan: StateFlow<NutritionPlan?> = _plan.asStateFlow()
+    private val todayMillis = System.currentTimeMillis()
 
-    private val _dailyLog = MutableStateFlow<DailyLog?>(null)
-    val dailyLog: StateFlow<DailyLog?> = _dailyLog.asStateFlow()
+    private val _isLoadingBank = MutableStateFlow(false)
+    val isLoadingBank: StateFlow<Boolean> = _isLoadingBank.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    // Banco de recetas agrupado por tipo de comida
+    val recipeBank: StateFlow<Map<String, List<RecipeBankItem>>> =
+        getRecipesBankUseCase().map { list ->
+            list.groupBy { it.mealType }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    // Selecciones del día actual
+    val dailySelections: StateFlow<List<DailyMealSelection>> =
+        getDailySelectionsUseCase(todayMillis)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // IDs de recetas ya seleccionadas hoy (para marcar estado en la UI)
+    val selectedRecipeIds: StateFlow<Set<String>> =
+        dailySelections.map { list -> list.map { it.recipeId }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    // Totales del día derivados de las selecciones
+    val dailyTotals: StateFlow<DailyTotals> =
+        dailySelections.map { list ->
+            DailyTotals(
+                calories = list.sumOf { it.calories.toDouble() }.toFloat(),
+                protein  = list.sumOf { it.protein.toDouble() }.toFloat(),
+                carbs    = list.sumOf { it.carbs.toDouble() }.toFloat(),
+                fats     = list.sumOf { it.fats.toDouble() }.toFloat()
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyTotals())
 
     init {
-        loadData()
+        fetchBank()
     }
 
-    private fun loadData() {
-        val todayMillis = System.currentTimeMillis()
+    fun fetchBank() {
         viewModelScope.launch {
-            getNutritionPlanUseCase().collect { _plan.value = it }
-        }
-        viewModelScope.launch {
-            getDailyNutritionLogUseCase(todayMillis).collect { _dailyLog.value = it }
-        }
-        refreshData()
-    }
-
-    fun refreshData() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            getNutritionPlanUseCase.refresh()
-            _isLoading.value = false
+            _isLoadingBank.value = true
+            getRecipesBankUseCase.refresh()
+            _isLoadingBank.value = false
         }
     }
 
-    fun generatePlan(calorieGoal: Int, goalType: String) {
+    fun toggleSelection(recipe: RecipeBankItem) {
         viewModelScope.launch {
-            _isLoading.value = true
-            generateNutritionPlanUseCase(calorieGoal, goalType)
-            refreshData()
-        }
-    }
-
-    fun toggleMeal(mealId: String, calories: Float) {
-        viewModelScope.launch {
-            val alreadyLogged = _dailyLog.value?.mealsCompletedIds?.contains(mealId) == true
-            if (alreadyLogged) {
-                unlogMealUseCase(mealId, calories, System.currentTimeMillis())
-            } else {
-                logMealUseCase(mealId, calories, System.currentTimeMillis())
-            }
+            toggleMealSelectionUseCase(recipe, todayMillis)
         }
     }
 }
+
+data class DailyTotals(
+    val calories: Float = 0f,
+    val protein: Float  = 0f,
+    val carbs: Float    = 0f,
+    val fats: Float     = 0f
+)

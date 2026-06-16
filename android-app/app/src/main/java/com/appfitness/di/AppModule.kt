@@ -29,13 +29,16 @@ import com.appfitness.domain.repository.WorkoutRepository
 import com.appfitness.domain.usecase.AddTrackingEntryUseCase
 import com.appfitness.domain.usecase.GenerateNutritionPlanUseCase
 import com.appfitness.domain.usecase.GetDailyNutritionLogUseCase
+import com.appfitness.domain.usecase.GetDailySelectionsUseCase
 import com.appfitness.domain.usecase.GetNutritionPlanUseCase
+import com.appfitness.domain.usecase.GetRecipesBankUseCase
 import com.appfitness.domain.usecase.GetTrackingHistoryUseCase
 import com.appfitness.domain.usecase.GetWorkoutPlansUseCase
 import com.appfitness.domain.usecase.LogMealUseCase
 import com.appfitness.domain.usecase.UnlogMealUseCase
 import com.appfitness.domain.usecase.LogWorkoutSessionUseCase
 import com.appfitness.domain.usecase.SyncTrackingUseCase
+import com.appfitness.domain.usecase.ToggleMealSelectionUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -243,6 +246,15 @@ object AppModule {
 
     @Provides
     fun provideUnlogMealUseCase(repo: NutritionRepository) = UnlogMealUseCase(repo)
+
+    @Provides
+    fun provideGetRecipesBankUseCase(repo: NutritionRepository) = GetRecipesBankUseCase(repo)
+
+    @Provides
+    fun provideGetDailySelectionsUseCase(repo: NutritionRepository) = GetDailySelectionsUseCase(repo)
+
+    @Provides
+    fun provideToggleMealSelectionUseCase(repo: NutritionRepository) = ToggleMealSelectionUseCase(repo)
 
     @Provides
     fun provideGetTrackingHistoryUseCase(repo: TrackingRepository) = GetTrackingHistoryUseCase(repo)

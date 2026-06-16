@@ -11,7 +11,7 @@
  *   2. npm run prisma:seed
  */
 
-import { PrismaClient, GoalType, Level, WorkoutCategory } from '@prisma/client';
+import { PrismaClient, GoalType, Level, MealType, WorkoutCategory } from '@prisma/client';
 const prisma = new PrismaClient();
 
 type ExerciseInput = {
@@ -70,11 +70,11 @@ async function createPlan(
 }
 
 async function createRecipe(
-  name: string, goalType: GoalType, ingredients: string[], instructions: string,
+  name: string, goalType: GoalType, mealType: MealType, ingredients: string[], instructions: string,
   prepTimeMin: number, calories: number, protein: number, carbs: number, fats: number
 ) {
   return prisma.recipe.create({
-    data: { name, goalType, ingredients, instructions, prepTimeMin, calories, protein, carbs, fats },
+    data: { name, goalType, mealType, ingredients, instructions, prepTimeMin, calories, protein, carbs, fats },
   });
 }
 
@@ -425,51 +425,51 @@ async function main() {
   );
 
   // ── RECIPES ────────────────────────────────────────────────────────────────
-  await createRecipe('Bowl de pollo a la plancha con verduras', GoalType.DEFICIT,
+  await createRecipe('Bowl de pollo a la plancha con verduras', GoalType.DEFICIT, MealType.LUNCH,
     ['200g pechuga de pollo', '100g brocoli', '100g pimiento rojo', '50g cebolla', '1 cdta aceite de oliva', 'Sal, pimienta, pimenton'],
     'Corta el pollo en tiras y cocina a la plancha con las especias. Saltea las verduras con el aceite. Combina en un bowl.',
     20, 380, 42, 22, 9);
-  await createRecipe('Ensalada de atun con garbanzos', GoalType.DEFICIT,
+  await createRecipe('Ensalada de atun con garbanzos', GoalType.DEFICIT, MealType.LUNCH,
     ['180g atun en agua', '150g garbanzos cocidos', '1 tomate', '1/2 pepino', '1/2 limon', '1 cdta aceite de oliva', 'Perejil'],
     'Escurre el atun y los garbanzos. Trocea el tomate y el pepino. Mezcla todo con el aceite y el zumo de limon. Anade perejil.',
     10, 390, 38, 34, 8);
-  await createRecipe('Tortilla de avena y claras', GoalType.DEFICIT,
+  await createRecipe('Tortilla de avena y claras', GoalType.DEFICIT, MealType.BREAKFAST,
     ['4 claras de huevo', '30g avena', '1/2 platano', '1 cdta canela'],
     'Bate las claras con la avena previamente hidratada y la canela. Cocina en sarten antiadherente. Sirve con platano.',
     10, 280, 28, 38, 3);
-  await createRecipe('Snack proteico: yogur griego con frutos rojos', GoalType.DEFICIT,
+  await createRecipe('Snack proteico: yogur griego con frutos rojos', GoalType.DEFICIT, MealType.SNACK,
     ['200g yogur griego 0%', '80g frutos rojos mixtos', '1 cda semillas de chia'],
     'Sirve el yogur en un bol. Anade los frutos rojos y las semillas de chia. Consume inmediatamente.',
     5, 180, 18, 20, 2);
-  await createRecipe('Arroz con pollo y aguacate', GoalType.SURPLUS,
+  await createRecipe('Arroz con pollo y aguacate', GoalType.SURPLUS, MealType.LUNCH,
     ['200g pechuga de pollo', '150g arroz basmati', '1/2 aguacate', '1 cdta aceite de oliva', 'Sal, ajo en polvo, curcuma'],
     'Cocina el arroz. Sazona el pollo con ajo y curcuma y cocina a la plancha. Sirve sobre el arroz con el aguacate en laminas.',
     25, 680, 52, 72, 18);
-  await createRecipe('Batido hipercalorico de platano y mantequilla de cacahuete', GoalType.SURPLUS,
+  await createRecipe('Batido hipercalorico de platano y mantequilla de cacahuete', GoalType.SURPLUS, MealType.BREAKFAST,
     ['2 platanos maduros', '2 cdas mantequilla de cacahuete', '300ml leche entera', '30g proteina de suero (vainilla)', '1 cda miel'],
     'Bate todos los ingredientes juntos hasta obtener una textura homogenea. Consume tras el entrenamiento.',
     5, 720, 42, 88, 20);
-  await createRecipe('Pasta integral con carne picada y tomate', GoalType.SURPLUS,
+  await createRecipe('Pasta integral con carne picada y tomate', GoalType.SURPLUS, MealType.DINNER,
     ['150g pasta integral', '200g carne picada magra', '200g tomate triturado', '1 cebolla', '2 dientes de ajo', '1 cdta aceite de oliva', 'Oregano, sal'],
     'Sofrie la cebolla y el ajo. Anade la carne y dora. Incorpora el tomate y cocina 15 min. Sirve con la pasta al dente.',
     30, 730, 55, 78, 18);
-  await createRecipe('Tostadas de pan integral con huevos revueltos y salmon', GoalType.SURPLUS,
+  await createRecipe('Tostadas de pan integral con huevos revueltos y salmon', GoalType.SURPLUS, MealType.BREAKFAST,
     ['3 huevos enteros', '80g salmon ahumado', '2 rebanadas pan integral', '1 cdta mantequilla', 'Eneldo, pimienta'],
     'Revuelve los huevos con la mantequilla a fuego suave. Tuesta el pan. Sirve los huevos sobre el pan y anade el salmon.',
     10, 550, 40, 42, 20);
-  await createRecipe('Salmon al horno con patata y esparragos', GoalType.MAINTENANCE,
+  await createRecipe('Salmon al horno con patata y esparragos', GoalType.MAINTENANCE, MealType.DINNER,
     ['200g salmon fresco', '150g patata', '100g esparragos', '1 cdta aceite de oliva', 'Limon, eneldo, sal'],
     'Precalienta el horno a 200C. Coloca el salmon y las verduras en la bandeja. Alina con aceite, limon y eneldo. Hornea 20 min.',
     25, 520, 40, 38, 16);
-  await createRecipe('Bol de quinoa con garbanzos y verduras asadas', GoalType.MAINTENANCE,
+  await createRecipe('Bol de quinoa con garbanzos y verduras asadas', GoalType.MAINTENANCE, MealType.LUNCH,
     ['150g quinoa', '120g garbanzos cocidos', '100g calabacin', '100g berenjena', '1 cdta aceite de oliva', 'Comino, pimenton, sal'],
     'Cuece la quinoa. Asa las verduras con aceite y especias 20 min a 200C. Mezcla todo en el bol con los garbanzos.',
     30, 490, 22, 72, 10);
-  await createRecipe('Pechuga de pavo con pure de boniato', GoalType.MAINTENANCE,
+  await createRecipe('Pechuga de pavo con pure de boniato', GoalType.MAINTENANCE, MealType.DINNER,
     ['200g pechuga de pavo', '200g boniato', '1 cdta aceite de oliva', 'Sal, romero, ajo'],
     'Cuece el boniato y haz pure. Cocina el pavo a la plancha con ajo y romero. Sirve juntos.',
     25, 470, 42, 50, 8);
-  await createRecipe('Snack equilibrado: manzana con queso cottage', GoalType.MAINTENANCE,
+  await createRecipe('Snack equilibrado: manzana con queso cottage', GoalType.MAINTENANCE, MealType.SNACK,
     ['1 manzana mediana', '150g queso cottage', '1 cda nueces troceadas'],
     'Lamina la manzana. Sirve con el queso cottage y las nueces por encima.',
     5, 270, 18, 30, 7);

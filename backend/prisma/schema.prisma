@@ -173,6 +173,7 @@ model Recipe {
   id           String   @id @default(uuid())
   name         String
   goalType     GoalType @default(MAINTENANCE)
+  mealType     MealType @default(LUNCH)
   ingredients  String[]
   instructions String
   prepTimeMin  Int

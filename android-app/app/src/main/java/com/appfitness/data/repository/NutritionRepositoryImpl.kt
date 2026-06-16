@@ -4,9 +4,11 @@ import com.appfitness.data.local.*
 import com.appfitness.data.remote.LogNutritionRequest
 import com.appfitness.data.remote.NutritionApi
 import com.appfitness.domain.model.DailyLog
+import com.appfitness.domain.model.DailyMealSelection
 import com.appfitness.domain.model.Meal
 import com.appfitness.domain.model.NutritionPlan
 import com.appfitness.domain.model.Recipe
+import com.appfitness.domain.model.RecipeBankItem
 import com.appfitness.domain.repository.NutritionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -33,9 +35,7 @@ class NutritionRepositoryImpl(
     override suspend fun fetchPlanFromRemote() {
         try {
             val response = api.getMyNutritionPlan()
-            if (response.success) {
-                savePlanDtoToLocal(response.data)
-            }
+            if (response.success) savePlanDtoToLocal(response.data)
         } catch (e: Exception) {
             // Error red, usar caché
         }
@@ -45,9 +45,7 @@ class NutritionRepositoryImpl(
         try {
             val req = com.appfitness.data.remote.GeneratePlanRequest(calorieGoal, goalType)
             val response = api.generateNutritionPlan(req)
-            if (response.success) {
-                savePlanDtoToLocal(response.data)
-            }
+            if (response.success) savePlanDtoToLocal(response.data)
         } catch (e: Exception) {
             // Manejar error en capa superior
         }
@@ -61,14 +59,19 @@ class NutritionRepositoryImpl(
         dto.meals?.forEach { m ->
             meals.add(MealEntity(m.id, planEntity.id, m.type, m.recipeId, m.calories, m.protein, m.carbs, m.fats))
             m.recipe?.let { r ->
-                // Sprint B: guardar ingredientes como CSV en local
                 val ingredientsCsv = r.ingredients.joinToString("|")
                 recipes.add(
                     RecipeEntity(
                         r.id, r.name,
-                        ingredientsCsv,
-                        r.instructions, r.prepTimeMin,
-                        r.calories, r.protein, r.carbs, r.fats
+                        mealType = m.type,
+                        goalType = dto.goalType,
+                        ingredientsStr = ingredientsCsv,
+                        instructions = r.instructions,
+                        prepTimeMin = r.prepTimeMin,
+                        calories = r.calories,
+                        protein = r.protein,
+                        carbs = r.carbs,
+                        fats = r.fats
                     )
                 )
             }
@@ -93,16 +96,15 @@ class NutritionRepositoryImpl(
             val meals = log.mealsCompletedStr.split(",").filter { it.isNotEmpty() }.toMutableSet()
             if (!meals.contains(mealId)) {
                 meals.add(mealId)
-                val newLog = log.copy(
-                    mealsCompletedStr = meals.joinToString(","),
-                    totalCalories = log.totalCalories + calories,
-                    isSynced = false
+                dao.insertDailyLog(
+                    log.copy(
+                        mealsCompletedStr = meals.joinToString(","),
+                        totalCalories = log.totalCalories + calories,
+                        isSynced = false
+                    )
                 )
-                dao.insertDailyLog(newLog)
             }
         }
-
-        // Remote Sync attempts
         try {
             val dateStr = java.time.Instant.ofEpochMilli(dateMillis).toString()
             api.logDailyNutrition(LogNutritionRequest(dateStr, mealId, calories))
@@ -130,11 +132,70 @@ class NutritionRepositoryImpl(
     override suspend fun syncOfflineLogs() {
         val logs = dao.getUnsyncedLogs()
         for (log in logs) {
-            try {
-                dao.markLogSynced(log.id)
-            } catch (e: Exception) {}
+            try { dao.markLogSynced(log.id) } catch (e: Exception) {}
         }
     }
+
+    // ── Sprint E: banco de recetas ─────────────────────────────────────────────
+
+    override fun getAllBankRecipes(): Flow<List<RecipeBankItem>> =
+        dao.getAllBankRecipes().map { list -> list.map { it.toBankItem() } }
+
+    override suspend fun fetchAndCacheRecipesBank() {
+        try {
+            val response = api.getRecipesBank()
+            if (response.success) {
+                val entities = response.data.map { dto ->
+                    RecipeEntity(
+                        id = dto.id,
+                        name = dto.name,
+                        mealType = dto.mealType,
+                        goalType = dto.goalType,
+                        ingredientsStr = dto.ingredients.joinToString("|"),
+                        instructions = dto.instructions,
+                        prepTimeMin = dto.prepTimeMin,
+                        calories = dto.calories,
+                        protein = dto.protein,
+                        carbs = dto.carbs,
+                        fats = dto.fats
+                    )
+                }
+                dao.insertRecipes(entities)
+            }
+        } catch (e: Exception) {
+            // Usar caché local si hay
+        }
+    }
+
+    override fun getDailySelections(dateMillis: Long): Flow<List<DailyMealSelection>> {
+        val (start, _) = getDayBounds(dateMillis)
+        return dao.getDailySelections(start).map { list -> list.map { it.toDomain() } }
+    }
+
+    override suspend fun toggleMealSelection(recipe: RecipeBankItem, dateMillis: Long) {
+        val (start, _) = getDayBounds(dateMillis)
+        val selectionId = "${recipe.id}_${start}"
+        val existing = dao.getDailySelectionsSync(start).find { it.recipeId == recipe.id }
+        if (existing != null) {
+            dao.deleteDailySelection(existing.id)
+        } else {
+            dao.insertDailySelection(
+                DailyMealSelectionEntity(
+                    id = selectionId,
+                    recipeId = recipe.id,
+                    recipeName = recipe.name,
+                    mealType = recipe.mealType,
+                    calories = recipe.calories,
+                    protein = recipe.protein,
+                    carbs = recipe.carbs,
+                    fats = recipe.fats,
+                    date = start
+                )
+            )
+        }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private fun getDayBounds(time: Long): Pair<Long, Long> {
         val cal = Calendar.getInstance().apply {
@@ -151,24 +212,29 @@ class NutritionRepositoryImpl(
     }
 }
 
-// Extensiones de Mapper
+// Mappers
 fun NutritionPlanEntity.toDomain(meals: List<Meal>) = NutritionPlan(id, calorieGoal, goalType, meals)
 
 fun MealEntity.toDomain(recipe: Recipe?) = Meal(id, type, recipe, calories, protein, carbs, fats)
 
 fun RecipeEntity.toDomain(): Recipe {
-    // Sprint B: deserializar ingredientes desde CSV (separador "|")
     val ingredientsList = if (ingredientsStr.isBlank()) emptyList()
                           else ingredientsStr.split("|").filter { it.isNotEmpty() }
-    return Recipe(
-        id, name, instructions, prepTimeMin,
-        calories, protein, carbs, fats,
-        ingredientsList
-    )
+    return Recipe(id, name, instructions, prepTimeMin, calories, protein, carbs, fats, ingredientsList)
+}
+
+fun RecipeEntity.toBankItem(): RecipeBankItem {
+    val ingredientsList = if (ingredientsStr.isBlank()) emptyList()
+                          else ingredientsStr.split("|").filter { it.isNotEmpty() }
+    return RecipeBankItem(id, name, mealType, goalType, calories, protein, carbs, fats, prepTimeMin, instructions, ingredientsList)
 }
 
 fun DailyLogEntity.toDomain() = DailyLog(
     id, date,
     mealsCompletedStr.split(",").filter { it.isNotEmpty() },
     totalCalories
+)
+
+fun DailyMealSelectionEntity.toDomain() = DailyMealSelection(
+    id, recipeId, recipeName, mealType, calories, protein, carbs, fats, date
 )

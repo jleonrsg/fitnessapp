@@ -2,7 +2,6 @@ package com.appfitness.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import androidx.room.TypeConverters
 
 @Entity(tableName = "nutrition_plans")
 data class NutritionPlanEntity(
@@ -16,7 +15,7 @@ data class NutritionPlanEntity(
 data class MealEntity(
     @PrimaryKey val id: String,
     val nutritionPlanId: String,
-    val type: String, // BREAKFAST, LUNCH...
+    val type: String,
     val recipeId: String,
     val calories: Float,
     val protein: Float,
@@ -28,7 +27,9 @@ data class MealEntity(
 data class RecipeEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val ingredientsStr: String, // Comma separated for simplicity offline
+    val mealType: String = "LUNCH",
+    val goalType: String = "",
+    val ingredientsStr: String,
     val instructions: String,
     val prepTimeMin: Int,
     val calories: Float,
@@ -41,7 +42,21 @@ data class RecipeEntity(
 data class DailyLogEntity(
     @PrimaryKey val id: String,
     val date: Long,
-    val mealsCompletedStr: String, // Comma separated IDs
+    val mealsCompletedStr: String,
     val totalCalories: Float,
     val isSynced: Boolean = false
+)
+
+// Sprint E: selección diaria de recetas del banco de recetas
+@Entity(tableName = "daily_meal_selections")
+data class DailyMealSelectionEntity(
+    @PrimaryKey val id: String,         // "${recipeId}_${startOfDay}"
+    val recipeId: String,
+    val recipeName: String,
+    val mealType: String,
+    val calories: Float,
+    val protein: Float,
+    val carbs: Float,
+    val fats: Float,
+    val date: Long                      // startOfDay en millis
 )

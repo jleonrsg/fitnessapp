@@ -26,7 +26,6 @@ data class Recipe(
     val protein: Float,
     val carbs: Float,
     val fats: Float,
-    // Sprint B: ingredientes con cantidades
     val ingredients: List<String> = emptyList()
 )
 
@@ -35,4 +34,32 @@ data class DailyLog(
     val date: Long,
     val mealsCompletedIds: List<String>,
     val totalCalories: Float
+)
+
+// Sprint E: banco de recetas por tipo de comida
+data class RecipeBankItem(
+    val id: String,
+    val name: String,
+    val mealType: String,
+    val goalType: String,
+    val calories: Float,
+    val protein: Float,
+    val carbs: Float,
+    val fats: Float,
+    val prepTimeMin: Int,
+    val instructions: String,
+    val ingredients: List<String> = emptyList()
+)
+
+// Sprint E: selección diaria de recetas del banco
+data class DailyMealSelection(
+    val id: String,
+    val recipeId: String,
+    val recipeName: String,
+    val mealType: String,
+    val calories: Float,
+    val protein: Float,
+    val carbs: Float,
+    val fats: Float,
+    val date: Long
 )
