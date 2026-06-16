@@ -112,6 +112,21 @@ class NutritionRepositoryImpl(
         }
     }
 
+    override suspend fun unlogMeal(mealId: String, calories: Float, dateMillis: Long) {
+        val (start, end) = getDayBounds(dateMillis)
+        val log = dao.getDailyLogSync(start, end) ?: return
+        val meals = log.mealsCompletedStr.split(",").filter { it.isNotEmpty() }.toMutableSet()
+        if (meals.remove(mealId)) {
+            dao.insertDailyLog(
+                log.copy(
+                    mealsCompletedStr = meals.joinToString(","),
+                    totalCalories = (log.totalCalories - calories).coerceAtLeast(0f),
+                    isSynced = false
+                )
+            )
+        }
+    }
+
     override suspend fun syncOfflineLogs() {
         val logs = dao.getUnsyncedLogs()
         for (log in logs) {

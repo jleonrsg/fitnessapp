@@ -41,9 +41,9 @@ fun NutritionScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor         = MaterialTheme.colorScheme.background,
+                    titleContentColor      = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
         }
@@ -66,10 +66,11 @@ fun NutritionScreen(
                     .padding(padding)
                     .padding(16.dp)
             ) {
-                // Progreso diario
+                // Progreso diario — denominador = suma real de comidas del plan
                 val consumed = dailyLog.value?.totalCalories ?: 0f
-                val goal = currentPlan.calorieGoal.toFloat()
-                val progress = if (goal > 0) consumed / goal else 0f
+                val goal = currentPlan.meals.sumOf { it.calories.toDouble() }.toFloat()
+                    .takeIf { it > 0f } ?: currentPlan.calorieGoal.toFloat()
+                val progress = consumed / goal
 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -111,7 +112,7 @@ fun NutritionScreen(
                         MealCard(
                             meal = meal,
                             isEaten = isEaten,
-                            onLog = { viewModel.logMeal(meal.id, meal.calories) }
+                            onToggle = { viewModel.toggleMeal(meal.id, meal.calories) }
                         )
                     }
                 }
@@ -121,7 +122,7 @@ fun NutritionScreen(
 }
 
 @Composable
-fun MealCard(meal: Meal, isEaten: Boolean, onLog: () -> Unit) {
+fun MealCard(meal: Meal, isEaten: Boolean, onToggle: () -> Unit) {
     // Estado de expansión para mostrar ingredientes e instrucciones
     var expanded by remember { mutableStateOf(false) }
     val hasDetails = !meal.recipe?.ingredients.isNullOrEmpty() ||
@@ -181,14 +182,14 @@ fun MealCard(meal: Meal, isEaten: Boolean, onLog: () -> Unit) {
                         }
                     }
 
-                    // Botón marcar comida
-                    IconButton(onClick = onLog, enabled = !isEaten) {
+                    // Botón toggle comida (siempre habilitado para poder desmarcar)
+                    IconButton(onClick = onToggle) {
                         Icon(
                             imageVector = if (isEaten) Icons.Default.CheckCircle
                                           else Icons.Default.AddCircle,
-                            contentDescription = "Registrar Comida",
+                            contentDescription = if (isEaten) "Desmarcar comida" else "Marcar comida",
                             tint = if (isEaten) MaterialTheme.colorScheme.primary
-                                   else MaterialTheme.colorScheme.secondary,
+                                   else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(32.dp)
                         )
                     }

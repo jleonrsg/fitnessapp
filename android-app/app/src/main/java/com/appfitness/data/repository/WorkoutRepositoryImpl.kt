@@ -36,9 +36,6 @@ class WorkoutRepositoryImpl(
         try {
             val response = api.getWorkoutPlans()
             if (response.success) {
-                response.data.firstOrNull()?.exercises?.firstOrNull()?.let { ex ->
-                    android.util.Log.d("SprintC", "Exercise: ${ex.name} | imageUrls: ${ex.imageUrls}")
-                }
                 val planEntities = response.data.map { dto ->
                     WorkoutPlanEntity(
                         id = dto.id,

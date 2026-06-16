@@ -36,3 +36,11 @@ class LogMealUseCase(
         repository.logMeal(mealId, calories, dateMillis)
     }
 }
+
+class UnlogMealUseCase(
+    private val repository: NutritionRepository
+) {
+    suspend operator fun invoke(mealId: String, calories: Float, dateMillis: Long) {
+        repository.unlogMeal(mealId, calories, dateMillis)
+    }
+}

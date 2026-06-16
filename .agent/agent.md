@@ -1,6 +1,6 @@
 # AppFitness Agent
 
-> **Última actualización:** 2026-06-16 — ✅ SPRINTS 0–4 + SPRINT A + SPRINT B + SPRINT C COMPLETADOS. Auth, validación, banco de datos real, paridad con la app de referencia (series, fotos, check-ins), IA real, ingredientes con cantidades en recetas, planes estructurados por días, e imágenes reales de ejercicios.
+> **Última actualización:** 2026-06-16 — ✅ SPRINTS 0–4 + SPRINT A + SPRINT B + SPRINT C + SPRINT D COMPLETADOS. Auth, validación, banco de datos real, paridad con la app de referencia (series, fotos, check-ins), IA real, ingredientes con cantidades en recetas, planes estructurados por días, imágenes reales de ejercicios, y rediseño visual oscuro (Montserrat, paleta energy orange, dashboard hero, cards elaboradas).
 
 ## Rol y Propósito
 
@@ -138,15 +138,23 @@ Sprint C: la respuesta de ejercicios incluye `imageUrls: string[]` (resueltas en
 - [x] UI: `ExerciseThumbnail` (detalle, con gradiente) y `ExerciseSmallThumbnail` (sesión activa, 64×64dp) con Coil `AsyncImage`.
 - Validado end-to-end por el usuario en dispositivo físico tras resolver: (a) duplicados de seed por reseed sin truncar, (b) caché de Room con schema antiguo (solucionado borrando datos de la app), (c) `BASE_URL` apuntando a IP de emulador en vez de IP LAN (solucionado con Clean+Rebuild).
 
-**Sprint D — Rediseño visual — PENDIENTE (siguiente)**
-- Fondo oscuro, cards más elaboradas, tipografía más grande, similar a app de referencia MRQ.
-- Pendiente de confirmación del usuario para iniciar.
+**Sprint D — Rediseño visual oscuro — ✅ COMPLETADO (2026-06-16)**
+- [x] `Color.kt`: paleta dark energy — `BackgroundDark #0D0D14`, `CardDark #1A1A2C`, `AccentOrange #FF6B35`, `AccentGold`, `AccentTeal`, `TextPrimary/Secondary`.
+- [x] `Theme.kt`: tema oscuro forzado siempre (`AppColorScheme` único con `darkColorScheme`), barra de estado oscura.
+- [x] `Type.kt`: tipografía Montserrat via Google Fonts (`ui-text-google-fonts`), escala completa M3 (display, headline, title, body, label) con pesos bold/black.
+- [x] `build.gradle.kts`: añadida dependencia `androidx.compose.ui:ui-text-google-fonts` (versión gestionada por BOM).
+- [x] `NavGraph.kt`: `NavigationBar` dark (`SurfaceDark`), items con acento naranja, icono `DirectionsRun` y `Restaurant` más descriptivos.
+- [x] `DashboardScreen.kt`: rediseño completo — TopAppBar flat (sin azul), hero banner con gradiente naranja, grid 2×2 de `QuickActionCard` (icon badge + título + subtítulo), `HealthStatsRow` con `StatChip`.
+- [x] `ActivitiesScreen.kt`: cards con strip de color izquierdo según objetivo (naranja/teal/gold), chips de días y tags de nivel más elaborados.
+- [x] `WorkoutDetailScreen.kt`: TopAppBar dark, FAB naranja (`AccentOrange`), fix `ArrowBack` → `AutoMirrored`.
+- [x] `ActiveWorkoutScreen.kt`: TopAppBar dark, fix `ArrowBack` → `AutoMirrored`.
+- [x] `NutritionScreen.kt`, `TrackingScreen.kt`, `PhotoCompareScreen.kt`, `CheckInScreen.kt`, `FoodSearchScreen.kt`: TopAppBars dark, fix `ArrowBack` → `AutoMirrored`.
+- [x] `WorkoutRepositoryImpl.kt`: eliminados logs de debug de Sprint C (`Log.d("SprintC", ...)`).
+- Nota build: tras aplicar Sprint D hacer **Build → Clean Project → Rebuild Project** en Android Studio (nueva dependencia Gradle + cambio de tema rompe caché incremental).
 
 ---
 
 ## Deuda Técnica Pendiente (antes de release)
-- **Limpiar logs de debug temporales** añadidos durante el troubleshooting de Sprint C en `WorkoutRepositoryImpl.kt` (`Log.d("SprintC", ...)` en `fetchPlansFromRemote()` y, si se añadió, `Log.d("SprintC_Room", ...)` en el mapper `toDomain()`).
-- **Warning de compilación**: `Icons.Default.ArrowBack` deprecado en `ActiveWorkoutScreen.kt:110` (y revisar `WorkoutDetailScreen.kt`) → migrar a `Icons.AutoMirrored.Filled.ArrowBack`.
 - **Migraciones Room reales**: ahora `fallbackToDestructiveMigration` (v4, antes v3 por Sprint C). Escribir `Migration` v1→v2→v3→v4 antes de publicar.
 - **BASE_URL a BuildConfig** por buildType (ahora hardcodeada `192.168.1.47:3000`).
 - **S3 real**: `s3.service.ts` es un mock; integrar AWS SDK.

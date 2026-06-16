@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -33,6 +33,9 @@ import coil.compose.AsyncImage
 import com.appfitness.domain.model.Exercise
 import com.appfitness.domain.model.WorkoutDay
 import com.appfitness.domain.model.groupIntoDays
+import com.appfitness.presentation.theme.AccentOrange
+import com.appfitness.presentation.theme.BackgroundDark
+import com.appfitness.presentation.theme.TextPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,27 +80,28 @@ fun WorkoutDetailScreen(
                         Text(
                             text = "Nivel: ${plan.level}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
+                            color = TextPrimary.copy(alpha = 0.6f)
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor             = BackgroundDark,
+                    titleContentColor          = TextPrimary,
+                    navigationIconContentColor = TextPrimary
                 )
             )
         },
+        containerColor = BackgroundDark,
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { onStartWorkout(plan.id) },
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
+                onClick        = { onStartWorkout(plan.id) },
+                containerColor = AccentOrange,
+                contentColor   = androidx.compose.ui.graphics.Color.White
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))

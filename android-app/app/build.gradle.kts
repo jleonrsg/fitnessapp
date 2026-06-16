@@ -89,6 +89,9 @@ dependencies {
     // Health Connect (Sprint 4: pasos y peso)
     implementation("androidx.health.connect:connect-client:1.1.0-alpha07")
 
+    // Google Fonts (Montserrat - Sprint D)
+    implementation("androidx.compose.ui:ui-text-google-fonts")
+
     // Coil (Image Loading)
     implementation("io.coil-kt:coil-compose:2.5.0")
 

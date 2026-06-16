@@ -33,6 +33,7 @@ import com.appfitness.domain.usecase.GetNutritionPlanUseCase
 import com.appfitness.domain.usecase.GetTrackingHistoryUseCase
 import com.appfitness.domain.usecase.GetWorkoutPlansUseCase
 import com.appfitness.domain.usecase.LogMealUseCase
+import com.appfitness.domain.usecase.UnlogMealUseCase
 import com.appfitness.domain.usecase.LogWorkoutSessionUseCase
 import com.appfitness.domain.usecase.SyncTrackingUseCase
 import dagger.Module
@@ -239,6 +240,9 @@ object AppModule {
 
     @Provides
     fun provideLogMealUseCase(repo: NutritionRepository) = LogMealUseCase(repo)
+
+    @Provides
+    fun provideUnlogMealUseCase(repo: NutritionRepository) = UnlogMealUseCase(repo)
 
     @Provides
     fun provideGetTrackingHistoryUseCase(repo: TrackingRepository) = GetTrackingHistoryUseCase(repo)

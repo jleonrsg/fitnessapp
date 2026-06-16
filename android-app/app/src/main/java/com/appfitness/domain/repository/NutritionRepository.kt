@@ -10,5 +10,6 @@ interface NutritionRepository {
     suspend fun generatePlan(calorieGoal: Int, goalType: String)
     fun getDailyLog(dateMillis: Long): Flow<DailyLog?>
     suspend fun logMeal(mealId: String, calories: Float, dateMillis: Long)
+    suspend fun unlogMeal(mealId: String, calories: Float, dateMillis: Long)
     suspend fun syncOfflineLogs()
 }

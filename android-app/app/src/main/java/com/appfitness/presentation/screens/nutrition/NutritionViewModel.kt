@@ -8,6 +8,7 @@ import com.appfitness.domain.usecase.GenerateNutritionPlanUseCase
 import com.appfitness.domain.usecase.GetDailyNutritionLogUseCase
 import com.appfitness.domain.usecase.GetNutritionPlanUseCase
 import com.appfitness.domain.usecase.LogMealUseCase
+import com.appfitness.domain.usecase.UnlogMealUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,8 @@ class NutritionViewModel @Inject constructor(
     private val getNutritionPlanUseCase: GetNutritionPlanUseCase,
     private val generateNutritionPlanUseCase: GenerateNutritionPlanUseCase,
     private val getDailyNutritionLogUseCase: GetDailyNutritionLogUseCase,
-    private val logMealUseCase: LogMealUseCase
+    private val logMealUseCase: LogMealUseCase,
+    private val unlogMealUseCase: UnlogMealUseCase
 ) : ViewModel() {
 
     private val _plan = MutableStateFlow<NutritionPlan?>(null)
@@ -63,9 +65,14 @@ class NutritionViewModel @Inject constructor(
         }
     }
 
-    fun logMeal(mealId: String, calories: Float) {
+    fun toggleMeal(mealId: String, calories: Float) {
         viewModelScope.launch {
-            logMealUseCase(mealId, calories, System.currentTimeMillis())
+            val alreadyLogged = _dailyLog.value?.mealsCompletedIds?.contains(mealId) == true
+            if (alreadyLogged) {
+                unlogMealUseCase(mealId, calories, System.currentTimeMillis())
+            } else {
+                logMealUseCase(mealId, calories, System.currentTimeMillis())
+            }
         }
     }
 }

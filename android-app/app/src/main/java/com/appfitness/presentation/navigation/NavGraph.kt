@@ -2,13 +2,16 @@ package com.appfitness.presentation.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,11 +34,18 @@ import com.appfitness.presentation.screens.food.FoodSearchScreen
 import com.appfitness.presentation.screens.nutrition.NutritionScreen
 import com.appfitness.presentation.screens.tracking.PhotoCompareScreen
 import com.appfitness.presentation.screens.tracking.TrackingScreen
+import com.appfitness.presentation.theme.AccentOrange
+import com.appfitness.presentation.theme.CardDark
+import com.appfitness.presentation.theme.SurfaceDark
+import com.appfitness.presentation.theme.TextSecondary
 
-/**
- * @param isLoggedIn determina la pantalla inicial: si hay sesión guardada
- * (token en EncryptedSharedPreferences) se arranca en Dashboard; si no, en Login.
- */
+private val bottomNavRoutes = listOf(
+    Screen.Dashboard.route,
+    Screen.Activities.route,
+    Screen.Nutrition.route,
+    Screen.Tracking.route,
+)
+
 @Composable
 fun AppNavigation(isLoggedIn: Boolean) {
     val navController = rememberNavController()
@@ -46,13 +56,24 @@ fun AppNavigation(isLoggedIn: Boolean) {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route
 
-            if (currentRoute in listOf(Screen.Dashboard.route, Screen.Activities.route, Screen.Nutrition.route, Screen.Tracking.route)) {
-                NavigationBar {
+            if (currentRoute in bottomNavRoutes) {
+                NavigationBar(
+                    containerColor = SurfaceDark,
+                ) {
+                    val itemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor   = AccentOrange,
+                        selectedTextColor   = AccentOrange,
+                        indicatorColor      = AccentOrange.copy(alpha = 0.15f),
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary,
+                    )
+
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Home, contentDescription = "Inicio") },
-                        label = { Text("Inicio") },
+                        icon     = { Icon(Icons.Default.Home, contentDescription = "Inicio") },
+                        label    = { Text("Inicio") },
                         selected = currentRoute == Screen.Dashboard.route,
-                        onClick = {
+                        colors   = itemColors,
+                        onClick  = {
                             navController.navigate(Screen.Dashboard.route) {
                                 popUpTo(navController.graph.startDestinationId)
                                 launchSingleTop = true
@@ -60,10 +81,11 @@ fun AppNavigation(isLoggedIn: Boolean) {
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.List, contentDescription = "Actividades") },
-                        label = { Text("Entrenos") },
+                        icon     = { Icon(Icons.AutoMirrored.Filled.DirectionsRun, contentDescription = "Entrenos") },
+                        label    = { Text("Entrenos") },
                         selected = currentRoute == Screen.Activities.route,
-                        onClick = {
+                        colors   = itemColors,
+                        onClick  = {
                             navController.navigate(Screen.Activities.route) {
                                 popUpTo(navController.graph.startDestinationId)
                                 launchSingleTop = true
@@ -71,10 +93,11 @@ fun AppNavigation(isLoggedIn: Boolean) {
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.DateRange, contentDescription = "Nutrición") },
-                        label = { Text("Nutrición") },
+                        icon     = { Icon(Icons.Default.Restaurant, contentDescription = "Nutrición") },
+                        label    = { Text("Nutrición") },
                         selected = currentRoute == Screen.Nutrition.route,
-                        onClick = {
+                        colors   = itemColors,
+                        onClick  = {
                             navController.navigate(Screen.Nutrition.route) {
                                 popUpTo(navController.graph.startDestinationId)
                                 launchSingleTop = true
@@ -82,10 +105,11 @@ fun AppNavigation(isLoggedIn: Boolean) {
                         }
                     )
                     NavigationBarItem(
-                        icon = { Icon(Icons.Default.Person, contentDescription = "Evolución") },
-                        label = { Text("Evolución") },
+                        icon     = { Icon(Icons.Default.Person, contentDescription = "Evolución") },
+                        label    = { Text("Evolución") },
                         selected = currentRoute == Screen.Tracking.route,
-                        onClick = {
+                        colors   = itemColors,
+                        onClick  = {
                             navController.navigate(Screen.Tracking.route) {
                                 popUpTo(navController.graph.startDestinationId)
                                 launchSingleTop = true
@@ -97,24 +121,24 @@ fun AppNavigation(isLoggedIn: Boolean) {
         }
     ) { innerPadding ->
         NavHost(
-            navController = navController,
+            navController    = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(innerPadding)
+            modifier         = Modifier.padding(innerPadding)
         ) {
             composable(Screen.Login.route) {
                 LoginScreen(
-                    onLoginSuccess = {
+                    onLoginSuccess        = {
                         navController.navigate(Screen.Dashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
                     },
-                    onNavigateToRegister = { navController.navigate(Screen.Register.route) }
+                    onNavigateToRegister  = { navController.navigate(Screen.Register.route) }
                 )
             }
 
             composable(Screen.Register.route) {
                 RegisterScreen(
-                    onRegisterSuccess = {
+                    onRegisterSuccess  = {
                         navController.navigate(Screen.Dashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
@@ -126,9 +150,9 @@ fun AppNavigation(isLoggedIn: Boolean) {
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
                     onNavigateToActivities = { navController.navigate(Screen.Activities.route) },
-                    onNavigateToNutrition = { navController.navigate(Screen.Nutrition.route) },
-                    onNavigateToTracking = { navController.navigate(Screen.Tracking.route) },
-                    onNavigateToCheckIn = { navController.navigate(Screen.CheckIn.route) }
+                    onNavigateToNutrition  = { navController.navigate(Screen.Nutrition.route) },
+                    onNavigateToTracking   = { navController.navigate(Screen.Tracking.route) },
+                    onNavigateToCheckIn    = { navController.navigate(Screen.CheckIn.route) }
                 )
             }
 
@@ -139,26 +163,25 @@ fun AppNavigation(isLoggedIn: Boolean) {
             }
 
             composable(
-                route = Screen.WorkoutDetail.route,
+                route     = Screen.WorkoutDetail.route,
                 arguments = listOf(navArgument("planId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val planId = backStackEntry.arguments?.getString("planId") ?: ""
                 WorkoutDetailScreen(
-                    planId = planId,
-                    onBackClick = { navController.popBackStack() },
+                    planId         = planId,
+                    onBackClick    = { navController.popBackStack() },
                     onStartWorkout = { id -> navController.navigate(Screen.ActiveWorkout.createRoute(id)) }
                 )
             }
 
-            // Sprint 3: sesión activa con registro de series
             composable(
-                route = Screen.ActiveWorkout.route,
+                route     = Screen.ActiveWorkout.route,
                 arguments = listOf(navArgument("planId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val planId = backStackEntry.arguments?.getString("planId") ?: ""
                 ActiveWorkoutScreen(
-                    planId = planId,
-                    onFinish = { navController.popBackStack(Screen.Activities.route, inclusive = false) },
+                    planId      = planId,
+                    onFinish    = { navController.popBackStack(Screen.Activities.route, inclusive = false) },
                     onBackClick = { navController.popBackStack() }
                 )
             }
@@ -169,7 +192,6 @@ fun AppNavigation(isLoggedIn: Boolean) {
                 )
             }
 
-            // Sprint 4: buscador Open Food Facts
             composable(Screen.FoodSearch.route) {
                 FoodSearchScreen(onBackClick = { navController.popBackStack() })
             }
@@ -180,16 +202,14 @@ fun AppNavigation(isLoggedIn: Boolean) {
                 )
             }
 
-            // Sprint 3: comparador de fotos por fechas
             composable(Screen.PhotoCompare.route) {
                 PhotoCompareScreen(onBackClick = { navController.popBackStack() })
             }
 
-            // Sprint 3: revisión quincenal
             composable(Screen.CheckIn.route) {
                 CheckInScreen(
                     onBackClick = { navController.popBackStack() },
-                    onSent = { navController.popBackStack() }
+                    onSent      = { navController.popBackStack() }
                 )
             }
         }
